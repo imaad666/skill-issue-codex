@@ -262,7 +262,6 @@ export class Keys implements Mode {
   readonly name = "Keys";
   readonly blurb = "Lean, jump, squat, punch map to keys and control mini-runners.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "hard" as const, marginPct: 0.05 };
 
   private rules!: RuleCard;
