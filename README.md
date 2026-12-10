@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/codex-community-hackathon-kochi.png" alt="Codex Community Hackathon Kochi" width="720" />
+  <img src="docs/codex-community-hackathon-kochi.png" alt="Codex Community Hackathon Kochi" width="320" />
 </p>
 
 <p align="center">
