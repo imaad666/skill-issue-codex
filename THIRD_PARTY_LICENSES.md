@@ -87,7 +87,6 @@ references are independent implementations except for the separately licensed bl
 - luvudeshi/dance-fantasy (early pose-guide reference)
 - SamanthaJeanneb/Beat-Boxing-HopHacks2025 (Rhythm chart / timing windows)
 - qiuethan/Polaris (Platformer action classifier)
-- Zurab1K/wandful-duel (Spells path gesture recognition)
 - MangoKrish/runwaylab (Pose measured-score ramp / parts)
 - charlienguyen7/tijify (Keys gesture→key mapping)
 

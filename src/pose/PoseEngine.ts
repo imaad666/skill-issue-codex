@@ -36,7 +36,6 @@ export class PoseEngine {
   private cropP2: HTMLCanvasElement | null = null;
   private raf = 0;
   private lastVideoTime = -1;
-  private portraitFocus: Partial<Record<PlayerId, { x: number; at: number }>> = {};
   private calibration = false;
   private cameraRequest = 0;
   private modelError: string | null = null;
@@ -352,17 +351,7 @@ export class PoseEngine {
         const hipX = (lh.x + rh.x) / 2;
         const half = SplitLayout.displayWindow(player, this.solo);
         const assigned = hipX > half.x0 && hipX < half.x1;
-        if (assigned && TrackingProfile.fitsFrame(this.modeId, remapped, crop, false)) {
-          const previous = this.portraitFocus[player];
-          const elapsed = previous ? timestampMs - previous.at : Infinity;
-          const x = previous && elapsed < 300
-            ? previous.x + (hipX - previous.x) * (1 - Math.exp(-elapsed / 85))
-            : hipX;
-          this.portraitFocus[player] = { x, at: timestampMs };
-        }
-        const cameraCenterX = this.portraitFocus[player]?.x;
-        const portrait = this.calibration ? SplitLayout.portraitWindow(player, vw, vh, this.solo, cameraCenterX) : crop;
-        const framingWindow = { x0: Math.max(crop.x0, portrait.x0), x1: Math.min(crop.x1, portrait.x1) };
+        const framingWindow = this.calibration ? SplitLayout.framingWindow(player, crop, this.solo) : crop;
         visible[player] = assigned &&
           TrackingProfile.fitsFrame(this.modeId, remapped, framingWindow, this.calibration);
         framing[player] = visible[player] ? "detected" : "step-back";
@@ -376,10 +365,7 @@ export class PoseEngine {
     }
 
     return {
-      poses: {
-        timestampMs, players, source: "camera",
-        cameraCenters: { p1: this.portraitFocus.p1?.x, p2: this.portraitFocus.p2?.x },
-      },
+      poses: { timestampMs, players, source: "camera" },
       visible,
       framing,
     };
@@ -396,7 +382,6 @@ export class PoseEngine {
   }
 
   resetSession(): void {
-    this.portraitFocus = {};
     this.features.reset();
     this.events.reset();
     this.recentEvents = [];

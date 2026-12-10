@@ -83,7 +83,7 @@ export class ModeSelectScreen {
           ${modes.map(tile).join("")}
         </div>
         <footer class="mode-select__footer">
-          <button class="btn btn--ghost" data-act="back" type="button">← BACK TO TITLE</button>
+          <button class="btn btn--ghost" data-act="back" type="button">← BACK TO HOME</button>
           <span class="mode-select__hint">SELECT A TILE</span>
         </footer>
       </section>

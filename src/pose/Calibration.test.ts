@@ -55,29 +55,24 @@ test("solo mirrors the complete frame without clipping either side", () => {
   assert.equal(p.mapY(.5), 200);
 });
 
-test("portrait previews keep the full camera height and align mirrored landmarks", () => {
-  for (const [player, solo, center] of [["p1", false, .75], ["p2", false, .25], ["p1", true, .5]] as const) {
-    const crop = SplitLayout.portraitWindow(player, 1920, 1080, solo);
-    const half = SplitLayout.displayWindow(player, solo);
-    const p = SplitLayout.project(player, 1920, 1080, 200, 250, solo, {});
-    assert.ok(crop.x0 >= half.x0 && crop.x1 <= half.x1);
-    assert.ok(Math.abs(p.source.width - 864) < 1e-9);
-    assert.ok(Math.abs(p.mapX(crop.x0) - 200) < 1e-9);
-    assert.ok(Math.abs(p.mapX(center) - 100) < 1e-9);
-    assert.ok(Math.abs(p.mapX(crop.x1)) < 1e-9);
-    assert.ok(Math.abs(p.mapY(0)) < 1e-9);
-    assert.ok(Math.abs(p.mapY(1) - 250) < 1e-9);
+test("enlarged panels show both edges and the entire height of each mirrored half", () => {
+  for (const [player, x0, x1] of [["p1", .5, 1], ["p2", 0, .5]] as const) {
+    const p = SplitLayout.project(player, 1920, 1080, 320, 360);
+    assert.deepEqual(p.source, { x: x0 * 1920, width: 960 });
+    assert.equal(p.mapX(x0), 320);
+    assert.equal(p.mapX(x1), 0);
+    assert.equal(p.mapY(0), 0);
+    assert.equal(p.mapY(1), 360);
   }
-  assert.deepEqual(SplitLayout.portraitWindow("p2", 640, 480), { x0: 0, x1: .5 });
 });
 
-test("the portrait crop follows off-center tracking without crossing the player split", () => {
-  const p = SplitLayout.project("p1", 1280, 720, 200, 250, true, { focusX: .3 });
-  assert.ok(Math.abs(p.mapX(.3) - 100) < 1e-9);
-  const left = SplitLayout.portraitWindow("p1", 1280, 720, false, .25);
-  const right = SplitLayout.portraitWindow("p2", 1280, 720, false, .75);
-  assert.equal(left.x0, .5);
-  assert.equal(right.x1, .5);
+test("calibration framing follows the visible feed without accepting joints outside the detector input", () => {
+  const soft = SplitLayout.cameraWindow("p1", { type: "soft", marginPct: .08 });
+  assert.deepEqual(SplitLayout.framingWindow("p1", soft, false), { x0: .5, x1: 1 });
+  const hard = SplitLayout.cameraWindow("p2", { type: "hard", marginPct: .08 });
+  assert.deepEqual(SplitLayout.framingWindow("p2", hard, false), { x0: 0, x1: .42 });
+  const full = SplitLayout.fullWindow();
+  assert.deepEqual(SplitLayout.framingWindow("p1", full, true), full);
 });
 
 test("boxing can lock in waist-up while full-body modes still need both feet", () => {

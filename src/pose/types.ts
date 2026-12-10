@@ -39,5 +39,4 @@ export interface FramePoses {
   timestampMs: number;
   players: PlayerPose[];
   source: "camera" | "synthetic" | "replay";
-  cameraCenters?: Partial<Record<PlayerId, number>>;
 }

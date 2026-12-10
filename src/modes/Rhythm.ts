@@ -179,13 +179,34 @@ export class Rhythm implements Mode {
     this.notable.push(`${player} ${judgment}: ${detail}`);
   }
 
+  drawPreview(ctx: CanvasRenderingContext2D, elapsed: number): void {
+    const w = this.width;
+    const h = this.height;
+    const phase = 0.5 - 0.5 * Math.cos(elapsed / 1800 * 2 * Math.PI);
+    ctx.save();
+    ctx.fillStyle = "#0a1d24";
+    ctx.fillRect(0, 0, w, h);
+    ctx.textAlign = "center";
+    for (const [i, move] of RhythmEngine.MOVES.entries()) {
+      const x = w * (i + 0.5) / RhythmEngine.MOVES.length;
+      RhythmSprites.draw(ctx, move, x, h * 0.37, h * 0.55, phase);
+      ctx.font = CanvasFonts.hud(28);
+      ctx.fillStyle = RhythmSprites.COLORS[move];
+      ctx.fillText(move.toUpperCase(), x, h * 0.72);
+    }
+    ctx.font = CanvasFonts.hud(19);
+    ctx.fillStyle = "#f4f4f0";
+    ctx.fillText("Make the move as its symbol reaches your colored line.", w / 2, h * 0.91);
+    ctx.restore();
+  }
+
   draw(ctx: CanvasRenderingContext2D): void {
     const w = this.width;
     const h = this.height;
     const top = 91;
     const hit = h * 0.76;
     const speed = (hit - top) / 2100;
-    const laneW = this.solo ? Math.min(375, w * 0.75) : Math.min(240, w * 0.42);
+    const laneW = w * (this.solo ? 0.75 : 0.46);
     const zone = RhythmEngine.GOOD * speed;
     const perfect = RhythmEngine.PERFECT * speed;
     const yAt = (t: number) => hit + (this.song - t) * speed;
@@ -199,7 +220,7 @@ export class Rhythm implements Mode {
     ctx.fillText(`${Math.ceil((Rhythm.DURATION - this.song) / 1000)}s`, w - 31, 28);
     const phase = 0.5 - 0.5 * Math.cos(this.song / 1250 * 2 * Math.PI);
     for (const [i, move] of RhythmEngine.MOVES.entries()) {
-      RhythmSprites.draw(ctx, move, w / 2 + (i - 1) * Math.min(80, w * 0.19), 33, 53, phase, true);
+      RhythmSprites.draw(ctx, move, w / 2 + (i - 1) * Math.min(102, w * 0.19), 37, 64, phase, true);
     }
 
     for (const player of this.solo ? ["p1"] as const : Rhythm.PLAYERS) {
@@ -236,7 +257,7 @@ export class Rhythm implements Mode {
         if (y < top - 32 || y > hit + zone + 32) continue;
         const offset = this.solo ? (i % 2 === 0 ? -1 : 1) * Math.min(42, laneW * 0.18) : 0;
         const near = Math.max(0, 1 - Math.abs(hit - y) / 135);
-        RhythmSprites.draw(ctx, note.move, x + offset, y, 52 + near * 13, 0.48 + near * 0.52);
+        RhythmSprites.draw(ctx, note.move, x + offset, y, 62 + near * 18, 0.48 + near * 0.52);
       }
       ctx.restore();
 

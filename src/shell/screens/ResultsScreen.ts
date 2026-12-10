@@ -4,7 +4,7 @@ export class ResultsScreen {
   static render(
     root: HTMLElement,
     state: AppState,
-    handlers: { again: () => void; profiles: () => void; title: () => void },
+    handlers: { again: () => void; profiles: () => void; games: () => void },
   ): void {
     const r = state.lastResult;
     const nameFor = (player: "p1" | "p2"): string => state.profiles[player].name || player.toUpperCase();
@@ -58,13 +58,13 @@ export class ResultsScreen {
         <div class="cta-row" style="justify-content:flex-start">
           <button class="btn" data-act="again" type="button">${state.solo ? "Play again" : "Next Round (patched)"}</button>
           <button class="btn btn--lime" data-act="profiles" type="button">Edit Players</button>
-          <button class="btn btn--ghost" data-act="title" type="button">Title</button>
+          <button class="btn btn--ghost" data-act="games" type="button">Back to games</button>
         </div>
       </section>
     `;
     root.querySelector('[data-act="again"]')?.addEventListener("click", handlers.again);
     root.querySelector('[data-act="profiles"]')?.addEventListener("click", handlers.profiles);
-    root.querySelector('[data-act="title"]')?.addEventListener("click", handlers.title);
+    root.querySelector('[data-act="games"]')?.addEventListener("click", handlers.games);
   }
 
   private static profileSummary(player: "p1" | "p2", state: AppState, unit: string): string {

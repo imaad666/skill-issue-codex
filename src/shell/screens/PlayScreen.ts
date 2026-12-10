@@ -26,15 +26,15 @@ export class PlayScreen {
     phoneBtn: HTMLButtonElement | null;
   } {
     root.innerHTML = `
-      <section class="screen screen--play" style="padding-top:12px">
-        <div class="play-actions">
-          <button class="btn" id="play-back" type="button">Back to games</button>
-          <button class="btn btn--ghost" id="quit" type="button">End round</button>
-        </div>
+      <section class="screen screen--play">
         <div class="play-layout">
           <div class="play-arena${state.solo ? " play-arena--solo" : ""}" id="play-arena">
             <video id="cam" class="play-cam" playsinline muted aria-hidden="true"></video>
             <div class="play-score" id="play-score">
+              <div class="play-actions">
+                <button class="btn" id="play-back" type="button">Back to games</button>
+                <button class="btn btn--ghost" id="quit" type="button">End round</button>
+              </div>
               <div class="play-score__cards" id="score-cards" aria-label="Live scores"></div>
               <div class="play-score__meta" id="score-meta"></div>
             </div>

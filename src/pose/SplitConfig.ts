@@ -27,18 +27,14 @@ export class SplitLayout {
     return SplitLayout.cameraWindow(player, { type: "hard", marginPct: 0 });
   }
 
-  /** Follow the player horizontally, keeping the full camera height and staying on their side. */
-  static portraitWindow(player: PlayerId, vw: number, vh: number, solo = false, focusX?: number): CropWindow {
+  /** During setup, require joints to be both visible in the preview and inside the detector input. */
+  static framingWindow(player: PlayerId, crop: CropWindow, solo: boolean): CropWindow {
     const view = SplitLayout.displayWindow(player, solo);
-    if (!vw || !vh) return view;
-    const width = Math.min(view.x1 - view.x0, (4 / 5) * vh / vw);
-    const center = focusX ?? (view.x0 + view.x1) / 2;
-    const left = Math.max(view.x0, Math.min(view.x1 - width, center - width / 2));
-    return { x0: left, x1: Math.min(view.x1, left + width) };
+    return { x0: Math.max(crop.x0, view.x0), x1: Math.min(crop.x1, view.x1) };
   }
 
-  static project(player: PlayerId, vw: number, vh: number, w: number, h: number, solo = false, portrait?: { focusX?: number }) {
-    const half = portrait ? SplitLayout.portraitWindow(player, vw, vh, solo, portrait.focusX) : SplitLayout.displayWindow(player, solo);
+  static project(player: PlayerId, vw: number, vh: number, w: number, h: number, solo = false) {
+    const half = SplitLayout.displayWindow(player, solo);
     const source = { x: half.x0 * vw, width: (half.x1 - half.x0) * vw };
     const scale = vw && vh ? Math.min(w / source.width, h / vh) : 0;
     const width = scale ? source.width * scale : w;

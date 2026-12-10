@@ -1,6 +1,7 @@
 import { PLAYER_COLORS } from "../../brand";
 import { ModeId } from "../../modes/Mode";
 import { Freeze } from "../../modes/Freeze";
+import { Rhythm } from "../../modes/Rhythm";
 import { Runner } from "../../modes/Runner";
 import { JustDance } from "../../modes/JustDance";
 import { ModeRegistry } from "../../modes/registry";
@@ -47,27 +48,29 @@ export class CalibrationScreen {
       <section class="screen screen--scene screen--calibration${solo ? " screen--solo" : ""}">
         <h2 class="panel__title">${mode.name}</h2>
         <div class="panel cal-setup">
-          <p>${solo ? "Stand in the centre." : "P1 takes the left screen, P2 the right."}
-            ${needsFeet ? "Keep your whole body and feet in view." : "Frame yourself from the waist up, with your shoulders and hips visible."}
-            ${solo ? "Stay in frame for 5 seconds to start." : "Both players must stay in frame together for 5 seconds to start."}</p>
-          <section class="cal-instructions" aria-label="How to play">
-            <p class="cal-guide__instruction">${HOW_TO[mode.id]}</p>
-            ${mode instanceof JustDance ? `<div class="cal-routine">
-              <label for="dance-routine">Routine</label>
-              <select id="dance-routine">
-                ${["Routine 1 · 30s", "Routine 2 · 54s", "Routine 3 · 2m 14s"].map((name, i) =>
-                  `<option value="${i}"${i === state.danceRoutine ? " selected" : ""}>${name}</option>`).join("")}
-              </select>
-              <button class="btn" type="button" id="dance-retry" hidden>Retry guide</button>
-            </div>` : ""}
-          </section>
-          <div class="cal-controls">
-            <p id="cal-message" role="status">Enable your webcam and choose Allow in the browser prompt. Video stays on this device.</p>
-            <div class="cta-row cal-actions">
-              <button class="btn" data-act="camera" type="button">Enable camera</button>
-              ${solo ? "" : '<button class="btn btn--ghost" data-act="solo" type="button">Playing alone? Solo test</button>'}
-              <button class="btn btn--ghost" data-act="back" type="button">Back</button>
-              ${DebugGate.enabled() && !solo ? '<button class="btn" data-act="debug" type="button">Start debug feed</button>' : ""}
+          <div class="cal-header">
+            <p>${solo ? "Stand in the centre." : "P1 stands on the left of the camera view, P2 on the right."}
+              ${needsFeet ? "Keep your whole body and feet in view." : "Frame yourself from the waist up, with your shoulders and hips visible."}
+              ${solo ? "Stay in frame for 5 seconds to start." : "Both players must stay in frame together for 5 seconds to start."}</p>
+            <section class="cal-instructions" aria-label="How to play">
+              <p class="cal-guide__instruction">${HOW_TO[mode.id]}</p>
+              ${mode instanceof JustDance ? `<div class="cal-routine">
+                <label for="dance-routine">Routine</label>
+                <select id="dance-routine">
+                  ${["Routine 1 · 30s", "Routine 2 · 54s", "Routine 3 · 2m 14s"].map((name, i) =>
+                    `<option value="${i}"${i === state.danceRoutine ? " selected" : ""}>${name}</option>`).join("")}
+                </select>
+                <button class="btn" type="button" id="dance-retry" hidden>Retry guide</button>
+              </div>` : ""}
+            </section>
+            <div class="cal-controls">
+              <p id="cal-message" role="status">Enable your webcam and choose Allow in the browser prompt. Video stays on this device.</p>
+              <div class="cta-row cal-actions">
+                <button class="btn" data-act="camera" type="button">Enable camera</button>
+                ${solo ? "" : '<button class="btn btn--ghost" data-act="solo" type="button">Playing alone? Solo test</button>'}
+                <button class="btn btn--ghost" data-act="back" type="button">Back</button>
+                ${DebugGate.enabled() && !solo ? '<button class="btn" data-act="debug" type="button">Start debug feed</button>' : ""}
+              </div>
             </div>
           </div>
           <div class="cal-content">
@@ -78,13 +81,14 @@ export class CalibrationScreen {
             </div>
             <div class="cal-cameras">
               <video id="cal-cam" class="play-cam" playsinline muted aria-hidden="true"></video>
-              <div class="cal-locks">
-                <div><label for="lock-p1">P1 READY</label><progress id="lock-p1" max="1" value="0"></progress><span id="status-p1" role="status" class="sr-only"></span></div>
-                ${solo ? "" : '<div><label for="lock-p2">P2 READY</label><progress id="lock-p2" max="1" value="0"></progress><span id="status-p2" role="status" class="sr-only"></span></div>'}
-              </div>
               <div class="cal-stage">
-                <div class="play-panel play-panel--p1"><canvas id="cal-p1" aria-label="Player 1 camera"></canvas></div>
-                ${solo ? "" : '<div class="play-panel play-panel--p2"><canvas id="cal-p2" aria-label="Player 2 camera"></canvas></div>'}
+                ${(solo ? ["p1"] : ["p1", "p2"]).map((id) => `
+                  <div class="cal-feed cal-feed--${id}">
+                    <label for="lock-${id}">${id.toUpperCase()} READY</label>
+                    <progress id="lock-${id}" max="1" value="0"></progress>
+                    <span id="status-${id}" role="status" class="sr-only"></span>
+                    <div class="play-panel play-panel--${id}"><canvas id="cal-${id}" aria-label="${id.toUpperCase()} camera"></canvas></div>
+                  </div>`).join("")}
                 <div id="countdown" class="cal-countdown" role="status" aria-live="assertive" hidden></div>
               </div>
             </div>
@@ -103,10 +107,12 @@ export class CalibrationScreen {
     let previewStarted = performance.now();
     const paintPreview = () => {
       if (!preview) return;
-      if (mode instanceof JustDance) mode.previewAt(reducedMotion.matches ? 1200 : performance.now() - previewStarted);
+      const elapsed = performance.now() - previewStarted;
+      if (mode instanceof JustDance) mode.previewAt(reducedMotion.matches ? 1200 : elapsed);
       preview.save();
       preview.clearRect(0, 0, preview.canvas.width, preview.canvas.height);
-      mode.draw(preview);
+      if (mode instanceof Rhythm) mode.drawPreview(preview, reducedMotion.matches ? 900 : elapsed);
+      else mode.draw(preview);
       preview.restore();
     };
     paintPreview();

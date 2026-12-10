@@ -88,7 +88,7 @@ export class App {
             <span class="scoreboard__mark-icon" aria-hidden="true">${codexMark}</span>
             <span>CODEX COMMUNITY HACKATHON · KOCHI FITNESS EDITION</span>
           </div>
-          <div class="scoreboard__meta" id="sb-meta">TITLE</div>
+          <div class="scoreboard__meta" id="sb-meta">HOME</div>
         </header>
         <div id="screen"></div>
       </div>
@@ -113,12 +113,12 @@ export class App {
     const el = this.screenEl();
     switch (screen) {
       case "title":
-        TitleScreen.render(
+        this.screenDispose = TitleScreen.render(
           el,
           () => this.navigate(this.state.solo ? "modes" : "profiles"),
           () => this.navigate("settings"),
         );
-        this.setMeta("TITLE");
+        this.setMeta("HOME");
         break;
       case "profiles": {
         const profiles = ProfileSetupScreen.render(el, this.state, {
@@ -167,7 +167,7 @@ export class App {
         ResultsScreen.render(el, this.state, {
           again: () => this.navigate("calibration"),
           profiles: () => this.navigate("profiles"),
-          title: () => this.navigate("title"),
+          games: () => this.navigate("modes"),
         });
         this.setMeta(this.state.solo ? "SOLO TEST · RESULTS" : "RESULTS · PATCH NOTES");
         break;
