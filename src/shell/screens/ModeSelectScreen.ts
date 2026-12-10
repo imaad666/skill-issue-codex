@@ -37,8 +37,8 @@ const PLAYERS: Partial<Record<ModeId, string>> = {
   runner: "2 PLAYERS · ASYMMETRIC",
   spells: "2 PLAYERS · DUEL",
   freeze: "2 PLAYERS · VERSUS",
-  pose: "1–2 PLAYERS · SHOWDOWN",
-  keys: "1–2 PLAYERS · ARCADE",
+  pose: "2 PLAYERS · SHOWDOWN",
+  keys: "2 PLAYERS · ARCADE",
 };
 
 export class ModeSelectScreen {
@@ -90,18 +90,7 @@ export class ModeSelectScreen {
     `;
     root.querySelectorAll("button[data-mode]:not(:disabled)").forEach((el) => {
       el.addEventListener("click", () => {
-        const section = root.querySelector<HTMLElement>(".mode-select");
-        if (!section || section.classList.contains("mode-select--dithering")) return;
-
-        const picked = el as HTMLButtonElement;
-        const id = picked.dataset.mode as ModeId;
-        picked.classList.add("mode-tile--chosen");
-        section.classList.add("mode-select--dithering");
-        section.setAttribute("aria-busy", "true");
-        root.querySelector<HTMLButtonElement>('[data-act="back"]')?.setAttribute("disabled", "true");
-
-        const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 240 : 1_140;
-        window.setTimeout(() => handlers.pick(id), delay);
+        handlers.pick((el as HTMLButtonElement).dataset.mode as ModeId);
       });
     });
     root.querySelector('[data-act="back"]')?.addEventListener("click", handlers.back);
