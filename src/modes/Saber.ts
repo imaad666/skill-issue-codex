@@ -55,7 +55,6 @@ export class Saber implements Mode {
   readonly name = "Saber";
   readonly blurb = "Swing wrists to strike; guard with arms crossed. Best-of KO.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "soft" as const, marginPct: 0.1 };
 
   private rules!: RuleCard;
