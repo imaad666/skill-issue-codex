@@ -1,13 +1,10 @@
 import http from "node:http";
-import { WebSocketServer, WebSocket } from "ws";
-import { RoomHub } from "./rooms";
 import { PatchEndpoint } from "./patch";
 
 const PORT = Number(process.env.PORT ?? 8787);
 
 class SkillIssueRelay {
   static start(): void {
-    const hub = new RoomHub();
     const patch = new PatchEndpoint();
 
     const server = http.createServer(async (req, res) => {
@@ -37,13 +34,8 @@ class SkillIssueRelay {
       res.end("not found");
     });
 
-    const wss = new WebSocketServer({ server });
-    wss.on("connection", (socket: WebSocket) => {
-      hub.attach(socket);
-    });
-
     server.listen(PORT, () => {
-      console.log(`[skill-issue relay] http+ws on :${PORT}`);
+      console.log(`[skill-issue patch service] http on :${PORT}`);
     });
   }
 }
