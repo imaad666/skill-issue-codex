@@ -1,40 +1,77 @@
 import type { PlayerFeatures } from "../pose/Features";
 import type { PlayerId, Vec2 } from "../pose/types";
 import { CanvasFonts } from "../shell/CanvasFonts";
+import { MotionFigure, type FigureLimb, type FigureRig } from "./MotionFigure";
 
 type Body = readonly [Vec2, Vec2, Vec2, Vec2];
-type Target = { label: string; cue: string; left: Body; right: Body; tilt: number; squat: boolean };
+type Target = { label: string; left: Body; right: Body; tilt: number; squat: boolean };
 type Arm = [elbowX: number, elbowY: number, handX: number, handY: number];
+type Meter = { value: number; rig?: FigureRig; mark?: number };
 
 export class PoseTargetGuide {
   static readonly PLAYERS = ["p1", "p2"] as const;
   static readonly COLORS = { p1: "#ff8754", p2: "#d6ff5a" };
   static readonly TARGETS = {
-    t: PoseTargetGuide.target("T-POSE", "Arms straight out", [-59, -45, -94, -45], [59, -45, 94, -45]),
-    y: PoseTargetGuide.target("Y-RAISE", "Reach up and out", [-51, -76, -77, -106], [51, -76, 77, -106]),
-    guard: PoseTargetGuide.target("GUARD", "Elbows down, fists up", [-39, -15, -16, -51], [39, -15, 16, -51]),
-    squat: PoseTargetGuide.target("SQUAT REACH", "Bend both knees, reach down", [-44, -12, -55, 16], [44, -12, 55, 16], 0, true),
-    left: PoseTargetGuide.target("LEAN LEFT", "Tilt left, arms wide", [-75, -31, -105, -20], [40, -67, 76, -79], -1),
-    right: PoseTargetGuide.target("LEAN RIGHT", "Tilt right, arms wide", [-40, -67, -76, -79], [75, -31, 105, -20], 1),
-    wave: PoseTargetGuide.target("WAVE", "Right hand up, left hand down", [-39, -15, -52, 10], [65, -45, 66, -85]),
-    cheer: PoseTargetGuide.target("CHEER", "Both hands straight overhead", [-28, -78, -31, -111], [28, -78, 31, -111]),
+    t: PoseTargetGuide.target("T-POSE", [-59, -45, -94, -45], [59, -45, 94, -45]),
+    y: PoseTargetGuide.target("Y-RAISE", [-51, -76, -77, -106], [51, -76, 77, -106]),
+    guard: PoseTargetGuide.target("GUARD", [-39, -15, -16, -51], [39, -15, 16, -51]),
+    squat: PoseTargetGuide.target("SQUAT REACH", [-44, -12, -55, 16], [44, -12, 55, 16], 0, true),
+    left: PoseTargetGuide.target("LEAN LEFT", [-75, -31, -105, -20], [40, -67, 76, -79], -1),
+    right: PoseTargetGuide.target("LEAN RIGHT", [-40, -67, -76, -79], [75, -31, 105, -20], 1),
+    wave: PoseTargetGuide.target("WAVE", [-39, -15, -52, 10], [65, -45, 66, -85]),
+    cheer: PoseTargetGuide.target("CHEER", [-28, -78, -31, -111], [28, -78, 31, -111]),
   };
+  private static readonly REST = PoseTargetGuide.target("", [-34, -12, -37, 25], [34, -12, 37, 25]);
 
   // Points are artwork coordinates in mirrored player space, not tracking data.
-  private static target(label: string, cue: string, l: Arm, r: Arm, tilt = 0, squat = false): Target {
+  private static target(label: string, l: Arm, r: Arm, tilt = 0, squat = false): Target {
     const side = (sign: number, arm: Arm): Body => [
       { x: sign * 25 + 20 * tilt, y: -45 + sign * 8 * tilt },
       { x: arm[0], y: arm[1] },
       { x: arm[2], y: arm[3] },
       { x: sign * 20, y: 4 },
     ];
-    return { label, cue, left: side(-1, l), right: side(1, r), tilt, squat };
+    return { label, left: side(-1, l), right: side(1, r), tilt, squat };
   }
 
   private static leg(side: Body, squat: boolean): [Vec2, Vec2, Vec2] {
     const hip = side[3];
     const sign = Math.sign(hip.x);
     return [hip, { x: sign * (squat ? 49 : 22), y: squat ? 34 : 48 }, { x: sign * (squat ? 33 : 25), y: squat ? 72 : 89 }];
+  }
+
+  private static rig(target: Target): FigureRig {
+    const { left: l, right: r, squat } = target;
+    const lower = (p: Vec2) => ({ x: p.x, y: p.y + (squat ? 17 : 0) });
+    const leg = (side: Body): FigureLimb => {
+      const [hip, knee, ankle] = PoseTargetGuide.leg(side, squat);
+      return [lower(hip), lower(knee), lower(ankle)];
+    };
+    return {
+      arms: [[lower(l[0]), lower(l[1]), lower(l[2])], [lower(r[0]), lower(r[1]), lower(r[2])]],
+      legs: [leg(l), leg(r)],
+    };
+  }
+
+  static tracked(f: PlayerFeatures, prior: FigureRig | undefined, dt: number): FigureRig | undefined {
+    const live = f.limbDirections;
+    if (!live?.slice(0, 8).every(Boolean) || !live[8] || !live[9]) return undefined;
+    const extend = (a: Vec2, i: number, distance: number): Vec2 => {
+      const v = live[i]!;
+      return { x: a.x - v.x * distance, y: a.y + v.y * distance };
+    };
+    const hip = { x: 0, y: 4 + Math.max(0, Math.min(23, f.hipDrop * 45)) };
+    const torso = extend(hip, 8, -49);
+    const shoulder = Math.max(13, Math.min(29, f.shoulderWidth * 24.5));
+    const limb = (base: Vec2, i: number, first: number, second: number): FigureLimb => {
+      const joint = extend(base, i, first);
+      return [base, joint, extend(joint, i + 1, second)];
+    };
+    const next: FigureRig = {
+      arms: [limb(extend(torso, 9, -shoulder), 0, 34, 35), limb(extend(torso, 9, shoulder), 2, 34, 35)],
+      legs: [limb({ x: -20, y: hip.y }, 4, 44, 41), limb({ x: 20, y: hip.y }, 6, 44, 41)],
+    };
+    return prior ? MotionFigure.mix(prior, next, 1 - Math.exp(-dt / 62)) : next;
   }
 
   private static segments(target: Target): [Vec2, Vec2][] {
@@ -72,90 +109,76 @@ export class PoseTargetGuide {
     return { score: tracked ? targetQuality : 0, tracked };
   }
 
-  static drawGhost(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, target: Target): void {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(size, size);
-    const segments = PoseTargetGuide.segments(target);
-    const adornments: [Vec2, Vec2][] = [
-      [target.left[0], target.left[3]], [target.right[0], target.right[3]], [target.left[3], target.right[3]],
-    ];
-    const trace = (lines: [Vec2, Vec2][]) => {
-      ctx.beginPath();
-      for (const [a, b] of lines) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
-      ctx.stroke();
-    };
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#061518";
-    ctx.lineWidth = 11;
-    trace([...segments, ...adornments]);
-    ctx.strokeStyle = "#4ad6e5";
-    ctx.lineWidth = 3;
-    trace(adornments);
-    ctx.strokeStyle = "#b2f8ff";
-    ctx.lineWidth = 5;
-    trace(segments);
-    const neck = segments[8]![0];
-    ctx.fillStyle = "#b2f8ff";
-    ctx.beginPath();
-    ctx.ellipse(neck.x, neck.y - 18, 11, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
-    for (const [a, b] of segments.slice(0, 8)) {
-      for (const p of [a, b]) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
   static draw(
-    ctx: CanvasRenderingContext2D, w: number, h: number, title: string, detail: string, target: Target,
-    timer: number, meters: Record<PlayerId, { value: number; text: string; mark?: number }>,
+    ctx: CanvasRenderingContext2D, w: number, h: number, detail: string, target: Target, previous: Target | undefined,
+    elapsed: number, timer: number, meters: Record<PlayerId, Meter>, solo: boolean, hold?: number,
+    flash?: { success: boolean; strength: number },
   ): void {
+    const panels = solo ? ["target", "p1"] as const : ["p1", "target", "p2"] as const;
+    const cell = Math.min(w / panels.length, 256);
+    const origin = (w - cell * panels.length) / 2;
+    const scale = Math.min(cell / 237, (h - 96) / 248);
+    const floor = h - 64;
+    const y = floor - 99 * scale;
+    const ease = 1 - (1 - Math.min(1, elapsed / 200)) ** 3;
+    const targetRig = MotionFigure.mix(PoseTargetGuide.rig(previous ?? PoseTargetGuide.REST), PoseTargetGuide.rig(target), ease);
     ctx.save();
-    ctx.fillStyle = "rgba(6,15,20,.86)";
-    ctx.fillRect(0, 0, w, 83);
     ctx.textAlign = "center";
-    ctx.fillStyle = "#84e8f2";
-    ctx.font = CanvasFonts.hud(13);
-    ctx.fillText(`${title}  /  ${detail}`, w / 2, 20);
-    ctx.fillStyle = "#f4f4f0";
-    ctx.font = CanvasFonts.title(27);
-    ctx.fillText(target.label, w / 2, 48);
-    ctx.font = CanvasFonts.hud(13);
-    ctx.fillText(target.cue, w / 2, 68);
-    ctx.fillStyle = "#19373d";
-    ctx.fillRect(0, 79, w, 4);
-    ctx.fillStyle = "#84e8f2";
-    ctx.fillRect(0, 79, w * Math.max(0, Math.min(1, timer)), 4);
-
-    const ghostSize = Math.min(1.7, w / 370, (h - 127) / 240);
-    const ghostY = 83 + (h - 143) * 0.54;
-    const ghostW = 232 * ghostSize;
-    ctx.fillStyle = "rgba(6,15,20,.72)";
-    ctx.fillRect((w - ghostW) / 2, ghostY - 120 * ghostSize, ghostW, 220 * ghostSize);
-    PoseTargetGuide.drawGhost(ctx, w / 2, ghostY, ghostSize, target);
-    const meterW = Math.min(250, w * 0.37);
-    for (const player of PoseTargetGuide.PLAYERS) {
-      const x = player === "p1" ? 16 : w - meterW - 16;
-      const y = h - 59;
-      const meter = meters[player];
-      const color = PoseTargetGuide.COLORS[player];
-      ctx.fillStyle = "rgba(6,15,20,.9)";
-      ctx.fillRect(x - 6, y, meterW + 12, 47);
-      ctx.font = CanvasFonts.hud(14);
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#f4f4f0";
-      ctx.fillText(`${player.toUpperCase()}  ${meter.text}`, x, y + 19, meterW);
-      ctx.fillStyle = "#294044";
-      ctx.fillRect(x, y + 27, meterW, 8);
+    ctx.font = CanvasFonts.hud(14);
+    ctx.fillStyle = "#d4faff";
+    ctx.fillText(detail, w / 2, 23, w - 20);
+    for (const [i, panel] of panels.entries()) {
+      const x = origin + cell * (i + 0.5);
+      const isGuide = panel === "target";
+      const meter = isGuide ? undefined : meters[panel];
+      const color = isGuide ? "#99f3ff" : PoseTargetGuide.COLORS[panel];
+      const rig = isGuide ? targetRig : meter?.rig;
+      ctx.fillStyle = isGuide ? "#0e2b35" : "#0a1d24";
+      ctx.fillRect(x - cell / 2 + 5, 35, cell - 10, h - 47);
+      if (isGuide && flash) {
+        ctx.globalAlpha = flash.strength * 0.8;
+        ctx.strokeStyle = flash.success ? "#b7ff93" : "#ff947a";
+        ctx.lineWidth = 2 + flash.strength * 3;
+        ctx.strokeRect(x - cell / 2 + 7, 37, cell - 14, h - 51);
+        if (flash.success) {
+          ctx.fillStyle = ctx.strokeStyle;
+          for (let n = 0; n < 10; n++) {
+            const angle = n * Math.PI / 5;
+            const d = (1 - flash.strength) * 54;
+            ctx.fillRect(x + (59 + d) * Math.cos(angle), y + (74 + d) * Math.sin(angle), 3, 3);
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = "#27434b";
+      for (const fraction of [0.22, 0.46, 0.7]) {
+        ctx.fillRect(x - cell * 0.42, 40 + (floor - 40) * fraction, cell * 0.84, 1);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.ellipse(x, floor, Math.min(61, cell * 0.28), 8, 0, 0, 2 * Math.PI);
+      ctx.stroke();
+      ctx.globalAlpha = rig ? 1 : 0.19;
+      MotionFigure.draw(ctx, x, y, scale, rig ?? PoseTargetGuide.rig(PoseTargetGuide.REST), color);
+      ctx.globalAlpha = 1;
       ctx.fillStyle = color;
-      ctx.fillRect(x, y + 27, meterW * meter.value, 8);
-      if (meter.mark !== undefined) {
-        ctx.fillStyle = "#fff";
-        ctx.fillRect(x + meterW * meter.mark, y + 24, 2, 14);
+      ctx.font = CanvasFonts.hud(14);
+      ctx.fillText(isGuide ? target.label : `${panel.toUpperCase()}  ${meter?.rig ? Math.round(meter.value * 100) + "%" : "—"}`, x, h - 37, cell - 18);
+      const barW = cell - 44;
+      const start = x - barW / 2;
+      ctx.fillStyle = "#294044";
+      ctx.fillRect(start, h - 27, barW, 5);
+      ctx.fillStyle = color;
+      ctx.fillRect(start, h - 27, barW * (isGuide ? Math.max(0, timer) : meter?.value ?? 0), 5);
+      if (meter?.mark !== undefined) {
+        ctx.fillStyle = "#f5ffff";
+        ctx.fillRect(start + barW * meter.mark, h - 30, 2, 11);
+      }
+      if (hold !== undefined && (isGuide || solo)) {
+        ctx.fillStyle = "#f5ffff";
+        ctx.fillRect(start, h - 18, barW * hold, 2);
       }
     }
     ctx.restore();
