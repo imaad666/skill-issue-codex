@@ -1,6 +1,6 @@
 import { PoseEvent } from "../pose/EventLayer";
 import { PlayerFeatures } from "../pose/Features";
-import { FramePoses, PlayerId } from "../pose/types";
+import { PlayerId } from "../pose/types";
 import { RuleCard } from "../patch/RuleCard";
 import { Mode, ModeContext, ModeResult } from "./Mode";
 import { CanvasFonts } from "../shell/CanvasFonts";
@@ -10,11 +10,10 @@ type GesturePhase = "start" | "active" | "end" | null;
 
 export interface MovementFeatures {
   lean: number;
-  hipDrop: number;
   kneeBend: number;
-  footLift: number;
-  upwardSpeed: number;
-  confidence: number;
+  hipDrop: number;
+  legsVisible: boolean;
+  jumping: boolean;
 }
 
 export interface MovementResult {
@@ -26,14 +25,13 @@ export interface MovementResult {
 
 export class MovementFeaturesAdapter {
   static fromPlayer(f: PlayerFeatures): MovementFeatures {
-    const kneeBend = 180 - Math.min(f.leftKneeAngle, f.rightKneeAngle);
+    const kneeBend = 180 - Math.max(f.leftKneeAngle, f.rightKneeAngle);
     return {
-      lean: f.lean,
-      hipDrop: f.hipDrop,
+      lean: -f.lean,
       kneeBend,
-      footLift: Math.max(0, f.jumpSignal * 0.35),
-      upwardSpeed: f.jumpSignal,
-      confidence: Math.min(1, 0.5 + f.stillness * 0.5),
+      hipDrop: f.hipDrop,
+      legsVisible: !!f.legs.left && !!f.legs.right,
+      jumping: f.jumpSignal > 1.6,
     };
   }
 }
@@ -53,7 +51,7 @@ export class DirectionDetector {
 
   update(features: MovementFeatures | null, now: number): MovementResult[] {
     const old = this.direction;
-    const confidence = features?.confidence ?? 0;
+    const confidence = features ? 1 : 0;
     if (!features) {
       this.direction = 0;
       this.candidate = 0;
@@ -96,96 +94,20 @@ export class LeanDetector extends DirectionDetector {
   }
 }
 
-export class JumpDetector {
-  active = false;
-  private groundSince: number | null = null;
-  private lastGround: number | null = null;
-  private armed = false;
-  private started: number | null = null;
-  private candidateSince: number | null = null;
-  private landingSince: number | null = null;
-
-  update(features: MovementFeatures | null, now: number): MovementResult {
-    if (!features) {
-      const was = this.active;
-      this.reset();
-      return { gesture: "jump", phase: was ? "end" : null, active: false, confidence: 0 };
-    }
-    const grounded = features.footLift < 0.035;
-    let phase: GesturePhase = null;
-    if (this.active) {
-      if (grounded) {
-        if (this.landingSince === null) this.landingSince = now;
-      } else {
-        this.landingSince = null;
-      }
-      if (
-        (this.landingSince !== null && now - this.landingSince >= 0.08) ||
-        (this.started !== null && now - this.started > 2)
-      ) {
-        this.active = false;
-        this.armed = false;
-        this.groundSince = null;
-        phase = "end";
-      } else {
-        phase = "active";
-      }
-    } else {
-      if (grounded) {
-        if (this.groundSince === null) this.groundSince = now;
-        this.lastGround = now;
-        if (this.groundSince !== null && now - this.groundSince >= 0.2) this.armed = true;
-      } else {
-        this.groundSince = null;
-      }
-      const takeoff =
-        this.armed &&
-        this.lastGround !== null &&
-        now - this.lastGround < 0.45 &&
-        features.footLift > 0.055 &&
-        features.hipDrop < -0.06 &&
-        features.upwardSpeed > 0.25;
-      if (takeoff) {
-        if (this.candidateSince === null) this.candidateSince = now;
-        if (now - this.candidateSince >= 0.035) {
-          this.active = true;
-          this.armed = false;
-          this.started = now;
-          this.landingSince = null;
-          phase = "start";
-        }
-      } else {
-        this.candidateSince = null;
-      }
-    }
-    return { gesture: "jump", phase, active: this.active, confidence: features.confidence };
-  }
-
-  private reset(): void {
-    this.active = false;
-    this.groundSince = null;
-    this.lastGround = null;
-    this.armed = false;
-    this.started = null;
-    this.candidateSince = null;
-    this.landingSince = null;
-  }
-}
-
 export class CrouchDetector {
   active = false;
   private candidateSince: number | null = null;
 
   update(features: MovementFeatures | null, now: number, suppressed = false): MovementResult {
     let phase: GesturePhase = null;
-    const confidence = features?.confidence ?? 0;
-    if (!features || suppressed) {
+    const confidence = features ? 1 : 0;
+    if (!features?.legsVisible || suppressed) {
       phase = this.active ? "end" : null;
       this.active = false;
       this.candidateSince = null;
     } else {
-      const enter = features.hipDrop > 0.18 && features.kneeBend > 20 && features.footLift < 0.08;
-      const leave = features.hipDrop < 0.1 || features.kneeBend < 12;
+      const enter = features.hipDrop > 0.18 && features.kneeBend > 60;
+      const leave = features.hipDrop < 0.1 || features.kneeBend < 40;
       const changing = this.active ? leave : enter;
       if (changing) {
         if (this.candidateSince === null) this.candidateSince = now;
@@ -213,12 +135,13 @@ const KEY_BINDINGS: Record<string, { key: KeyId; mode: "tap" | "hold" }> = {
 
 export class KeyGestureHub {
   private readonly lean = new LeanDetector();
-  private readonly jump = new JumpDetector();
   private readonly crouch = new CrouchDetector();
-  private held = new Set<KeyId>();
+  private readonly held = new Set<KeyId>();
+  private lastJump = -Infinity;
+  private lastPunch = -Infinity;
 
-  update(f: PlayerFeatures, events: PoseEvent[], nowSec: number): KeyId[] {
-    const mf = MovementFeaturesAdapter.fromPlayer(f);
+  update(f: PlayerFeatures | undefined, events: PoseEvent[], nowSec: number): KeyId[] {
+    const mf = f ? MovementFeaturesAdapter.fromPlayer(f) : null;
     const fired: KeyId[] = [];
     const push = (gesture: string, phase: GesturePhase) => {
       const bind = KEY_BINDINGS[gesture];
@@ -236,13 +159,19 @@ export class KeyGestureHub {
     };
 
     for (const ev of this.lean.update(mf, nowSec)) push(ev.gesture, ev.phase);
-    const jumpEv = this.jump.update(mf, nowSec);
-    push(jumpEv.gesture, jumpEv.phase);
-    const crouchEv = this.crouch.update(mf, nowSec, mf.footLift > 0.05);
+    const crouchEv = this.crouch.update(mf, nowSec, mf?.jumping ?? false);
     push(crouchEv.gesture, crouchEv.phase);
 
     for (const e of events) {
-      if (e.player === f.player && e.type === "punch") push("action", "start");
+      if (!f || e.player !== f.player) continue;
+      if (e.type === "jump" && e.timestampMs > this.lastJump) {
+        this.lastJump = e.timestampMs;
+        if (mf?.legsVisible && mf.kneeBend < 60) push("jump", "start");
+      }
+      if (e.type === "punch" && e.timestampMs > this.lastPunch) {
+        this.lastPunch = e.timestampMs;
+        push("action", "start");
+      }
     }
 
     return [...new Set([...fired, ...this.held])];
@@ -254,7 +183,13 @@ interface MiniRunner {
   lane: number;
   alive: boolean;
   score: number;
+  tracked: boolean;
+  keys: KeyId[];
+  jumpUntil: number;
+  punchUntil: number;
 }
+
+const PLAYERS = ["p1", "p2"] as const;
 
 /** Gesture-mapped keys drive a tiny endless runner (1P or 2P). */
 export class Keys implements Mode {
@@ -266,12 +201,9 @@ export class Keys implements Mode {
 
   private rules!: RuleCard;
   private hubs: Record<PlayerId, KeyGestureHub> = { p1: new KeyGestureHub(), p2: new KeyGestureHub() };
-  private runners: Record<PlayerId, MiniRunner> = {
-    p1: { x: 0, lane: 1, alive: true, score: 0 },
-    p2: { x: 0, lane: 1, alive: true, score: 0 },
-  };
-  private flash: Record<PlayerId, KeyId[]> = { p1: [], p2: [] };
-  private flashUntil = 0;
+  private width = 0;
+  private height = 0;
+  private runners = Keys.freshRunners();
   private pits: Array<{ x: number; lane: number }> = [];
   private elapsed = 0;
   private finished = false;
@@ -280,13 +212,19 @@ export class Keys implements Mode {
   private sweat = 0;
   private readonly durationMs = 45000;
 
+  private static freshRunners(): Record<PlayerId, MiniRunner> {
+    const create = (): MiniRunner => ({
+      x: 0, lane: 1, alive: true, score: 0, tracked: false, keys: [], jumpUntil: 0, punchUntil: 0,
+    });
+    return { p1: create(), p2: create() };
+  }
+
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
+    this.width = ctx.width;
+    this.height = ctx.height;
     this.hubs = { p1: new KeyGestureHub(), p2: new KeyGestureHub() };
-    this.runners = {
-      p1: { x: 0, lane: 1, alive: true, score: 0 },
-      p2: { x: 0, lane: 1, alive: true, score: 0 },
-    };
+    this.runners = Keys.freshRunners();
     this.pits = [];
     this.elapsed = 0;
     this.finished = false;
@@ -299,37 +237,42 @@ export class Keys implements Mode {
     this.rules = rules;
   }
 
-  update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[], _poses: FramePoses | null): void {
+  update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[]): void {
     if (this.finished) return;
     this.elapsed += dtMs;
     this.sweat += features.reduce((s, f) => s + f.energy, 0) * (this.rules.speedMultiplier || 1);
-    const nowSec = performance.now() / 1000;
-
-    for (const f of features) {
-      const keys = this.hubs[f.player].update(f, events, nowSec);
-      if (keys.length) {
-        this.flash[f.player] = keys;
-        this.flashUntil = performance.now() + 200;
+    for (const id of PLAYERS) {
+      const f = features.find((feature) => feature.player === id && feature.limbDirections[8]);
+      const r = this.runners[id];
+      r.tracked = !!f;
+      const keys = this.hubs[id].update(f, events, this.elapsed / 1000);
+      r.keys = keys;
+      if (!r.alive || !f) continue;
+      r.lane = keys.includes("Left") ? 0 : keys.includes("Right") ? 2 : 1;
+      if (keys.includes("Up")) {
+        r.score += 5;
+        r.jumpUntil = this.elapsed + 380;
       }
-      const r = this.runners[f.player];
-      if (!r.alive) continue;
-      if (keys.includes("Left")) r.lane = Math.max(0, r.lane - 1);
-      if (keys.includes("Right")) r.lane = Math.min(2, r.lane + 1);
-      if (keys.includes("Up")) r.score += 5;
-      if (keys.includes("Action")) r.score += 8;
+      if (keys.includes("Action")) {
+        r.score += 8;
+        r.punchUntil = this.elapsed + 220;
+      }
       r.x += (dtMs / 1000) * 60;
       r.score += dtMs / 500;
     }
 
-    if (Math.random() < 0.015) {
+    if (Math.random() < 1 - Math.pow(1 - 0.015, dtMs / (1000 / 60))) {
       this.pits.push({ x: Math.max(this.runners.p1.x, this.runners.p2.x) + 200, lane: Math.floor(Math.random() * 3) });
     }
-    this.pits = this.pits.filter((p) => p.x > Math.min(this.runners.p1.x, this.runners.p2.x) - 100);
+    this.pits = this.pits.filter((p) => PLAYERS.some((id) => this.runners[id].alive && p.x > this.runners[id].x - 100));
     for (const p of this.pits) {
-      for (const id of ["p1", "p2"] as PlayerId[]) {
+      for (const id of PLAYERS) {
         const r = this.runners[id];
         if (!r.alive) continue;
-        if (Math.abs(p.x - r.x) < 40 && p.lane === r.lane) r.alive = false;
+        if (Math.abs(p.x - r.x) < 40 && p.lane === r.lane) {
+          r.alive = false;
+          this.notable.push(`${id} hit a pit`);
+        }
       }
     }
 
@@ -351,44 +294,74 @@ export class Keys implements Mode {
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
-    const w = ctx.canvas.width;
-    const h = ctx.canvas.height;
-    const lanes = [h * 0.45, h * 0.58, h * 0.71];
+    const w = this.width;
+    const h = this.height;
+    const lanes = [h * 0.5, h * 0.68, h * 0.86];
+    const half = w / 2;
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "rgba(0,0,0,0.4)";
-    ctx.fillRect(0, 0, w, 88);
+    ctx.fillStyle = "#14151c";
+    ctx.fillRect(0, 0, w, h);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f4f4f0";
+    ctx.font = CanvasFonts.title(20);
+    ctx.fillText(`LEAN TO DODGE PITS  ·  ${Math.max(0, Math.ceil((this.durationMs - this.elapsed) / 1000))}s`, w / 2, 29);
+    ctx.font = CanvasFonts.label(17);
+    ctx.fillText("Jump and punch for points", w / 2, 53);
+    const controls: [KeyId, string, string][] = [
+      ["Left", "←", "Lean"], ["Right", "→", "Lean"], ["Up", "↑", "Jump"],
+      ["Down", "↓", "Squat"], ["Action", "!", "Punch"],
+    ];
 
-    const drawKeys = (pid: PlayerId, y: number) => {
-      const labels: KeyId[] = ["Left", "Right", "Up", "Down", "Action"];
-      const active = new Set(this.flash[pid]);
-      labels.forEach((k, i) => {
-        const on = performance.now() < this.flashUntil && active.has(k);
-        ctx.fillStyle = on ? "#ff5a00" : "#333";
-        ctx.fillRect(16 + i * 72, y, 64, 28);
-        ctx.fillStyle = "#fff";
-        ctx.font = CanvasFonts.hud(11);
-        ctx.fillText(k === "Up" ? "Up/Space" : k, 20 + i * 72, y + 18);
+    PLAYERS.forEach((id, i) => {
+      const r = this.runners[id];
+      const left = i * half;
+      const color = i ? "#d1fa62" : "#ff9866";
+      ctx.textAlign = "left";
+      ctx.fillStyle = color;
+      ctx.font = CanvasFonts.label(18);
+      const status = !r.alive ? "  ·  OUT" : !r.tracked ? "  ·  STEP INTO FRAME" : "";
+      ctx.fillText(`P${i + 1}  ·  ${Math.round(r.score)} PTS${status}`, left + 14, 82, half - 28);
+      const slot = (half - 28) / controls.length;
+      ctx.textAlign = "center";
+      controls.forEach(([key, symbol, caption], k) => {
+        const active = r.alive && r.tracked && (r.keys.includes(key) ||
+          (key === "Up" && this.elapsed < r.jumpUntil) ||
+          (key === "Action" && this.elapsed < r.punchUntil));
+        const x = left + 14 + k * slot;
+        ctx.fillStyle = active ? color : "#282b38";
+        ctx.fillRect(x, 94, slot - 5, 46);
+        ctx.fillStyle = active ? "#14151c" : "#f4f4f0";
+        ctx.font = CanvasFonts.label(20);
+        ctx.fillText(symbol, x + (slot - 5) / 2, 114);
+        ctx.font = CanvasFonts.label(13);
+        ctx.fillText(caption, x + (slot - 5) / 2, 132, slot - 8);
       });
-    };
-    drawKeys("p1", 10);
-    drawKeys("p2", 48);
 
-    const drawRunner = (r: MiniRunner, color: string) => {
-      const x = 80 + (r.x % 400);
-      const y = lanes[r.lane] ?? lanes[1]!;
-      ctx.fillStyle = r.alive ? color : "#444";
-      ctx.fillRect(x, y, 24, 24);
-    };
-    drawRunner(this.runners.p1, "#ff5a00");
-    drawRunner(this.runners.p2, "#c8ff00");
-
-    for (const p of this.pits) {
-      const x = 80 + ((p.x - this.runners.p1.x) % 400);
-      if (x < 0 || x > w) continue;
-      ctx.fillStyle = "#000";
-      ctx.fillRect(x, lanes[p.lane]! + 20, 36, 8);
-    }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left + 12, 150, half - 24, h - 150);
+      ctx.clip();
+      lanes.forEach((y) => {
+        ctx.fillStyle = "#272a36";
+        ctx.fillRect(left + 12, y - 13, half - 24, 34);
+      });
+      const rx = left + 55;
+      const scale = (half - 82) / 220;
+      for (const p of this.pits) {
+        const x = rx + (p.x - r.x) * scale;
+        const y = lanes[p.lane]!;
+        if (x + 40 * scale < left + 12 || x - 40 * scale > left + half - 12) continue;
+        ctx.fillStyle = "#f46d83";
+        ctx.fillRect(x - 40 * scale, y + 12, 80 * scale, 9);
+      }
+      const rise = this.elapsed < r.jumpUntil ? 22 * Math.sin(Math.PI * (r.jumpUntil - this.elapsed) / 380) : 0;
+      const body = r.keys.includes("Down") ? 14 : 25;
+      const y = lanes[r.lane]! - rise;
+      ctx.fillStyle = r.alive ? color : "#696c78";
+      ctx.fillRect(rx - 12, y + 10 - body, 24, body);
+      if (this.elapsed < r.punchUntil) ctx.fillRect(rx + 12, y - 5, 12, 7);
+      ctx.restore();
+    });
     ctx.restore();
   }
 
