@@ -1,0 +1,16 @@
+# Dependencies and generated builds
+node_modules/
+dist/
+
+# Local machine files
+.DS_Store
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Project notes and agent configuration kept out of commits
+PLAN.md
+AGENTS.md
+.impeccable/
