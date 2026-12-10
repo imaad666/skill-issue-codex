@@ -115,7 +115,7 @@ npm run dev
 
 Open the localhost URL, choose a game, enable the camera, and allow webcam access. Stand back so the camera can see the movement the selected game needs. Video stays on this device.
 
-Solo practice can be selected from the mode screen. Webcam access requires localhost or HTTPS.
+Turn on **Solo test** on the mode screen or open `/?solo=1`. Solo uses the full camera frame and requires only P1's thumbs-up. P2 sends no movement or gesture inputs, and solo rounds leave Patch Notes unchanged. Webcam access requires localhost or HTTPS.
 
 ## Built with
 

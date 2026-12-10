@@ -7,6 +7,7 @@ import { MirrorMatch } from "./MirrorMatch";
 import { Pose, MEASURED_MAX } from "./Pose";
 import { RhythmEngine } from "./Rhythm";
 import { Spells } from "./Spells";
+import { ModeRegistry } from "./registry";
 
 class PracticeSamples {
   static readonly ctx = { width: 800, height: 360, rules: RuleCardFactory.defaults(), localSplit: false, solo: true };
@@ -123,4 +124,24 @@ test("Spell practice projects both hand positions across a single full-frame vie
   assert.equal(wands.length, 2);
   assert(Math.abs(wands[0]!.x + wands[1]!.x - 800) < 0.01);
   assert(Math.abs(Math.abs(wands[0]!.x - wands[1]!.x) - 0.9 * (360 - 176) * 16 / 9) < 0.01);
+});
+
+test("all eleven practice modes finish from P1 tracking alone, without any P2 samples", () => {
+  const modes = ModeRegistry.list();
+  assert.equal(modes.length, 11);
+  for (const mode of modes) {
+    mode.setup(PracticeSamples.ctx);
+    for (let elapsed = 0; elapsed < 150_000 && !mode.isFinished(); elapsed += 50) {
+      const sample = PracticeSamples.features("p1");
+      // Move for freeze's baseline, then hold during its measured phase.
+      if (mode.id === "freeze" && mode.getHud().phase === "calibrate") {
+        sample.stillness = 0.45;
+        sample.energy = 2;
+      }
+      mode.update(50, [sample], [], null);
+    }
+    assert.equal(mode.isFinished(), true, mode.id);
+    assert(Number.isFinite(mode.getResult().scores.p1), mode.id);
+    mode.destroy();
+  }
 });

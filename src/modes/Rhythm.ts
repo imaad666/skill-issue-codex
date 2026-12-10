@@ -109,7 +109,6 @@ export class Rhythm implements Mode {
   private static readonly PLAYERS = ["p1", "p2"] as const;
   private static readonly COLORS = { p1: "#ff8754", p2: "#d6ff5a" };
   private notes: Note[] = [];
-  private start: number | null = null;
   private width = 640;
   private height = 360;
   private solo = false;
@@ -127,7 +126,6 @@ export class Rhythm implements Mode {
     this.solo = ctx.solo ?? false;
     this.cameraAspect = ctx.cameraAspect ?? 16 / 9;
     this.notes = RhythmEngine.chart(Rhythm.DURATION, this.solo);
-    this.start = null;
     this.song = 0;
     this.score = { p1: 0, p2: 0 };
     this.motion = {};
@@ -138,11 +136,9 @@ export class Rhythm implements Mode {
 
   applyRules(_rules: RuleCard): void {}
 
-  update(_dtMs: number, features: PlayerFeatures[]): void {
+  update(dtMs: number, features: PlayerFeatures[]): void {
     if (this.isFinished()) return;
-    const now = performance.now();
-    this.start ??= now;
-    this.song = Math.min(Rhythm.DURATION, now - this.start);
+    this.song = Math.min(Rhythm.DURATION, this.song + dtMs);
     for (const player of this.solo ? ["p1"] as const : Rhythm.PLAYERS) {
       const f = features.find((feature) => feature.player === player);
       if (!f) {
