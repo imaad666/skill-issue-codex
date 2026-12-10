@@ -4,6 +4,7 @@ import { FramePoses, PlayerId } from "../pose/types";
 import { RuleCard } from "../patch/RuleCard";
 import { CanvasFonts } from "../shell/CanvasFonts";
 import { Mode, ModeContext, ModeResult } from "./Mode";
+import { ArtPoint, ArtPose, DuelMotionArt } from "./DuelMotionArt";
 
 export type { ExerciseId };
 
@@ -17,93 +18,93 @@ export class ExerciseMenu {
   ];
 }
 
-type Joint = readonly [number, number];
-type Figure = readonly [Joint, Joint, Joint, Joint, Joint, Joint, Joint, Joint, Joint, Joint];
-
 class ExerciseDemo {
-  private static readonly STAND: Figure = [
-    [0, 0], [0, 16], [0, 40], [-15, 26], [15, 26], [-21, 45], [21, 45],
-    [-9, 57], [9, 57], [0, 73],
-  ];
-  private static readonly GUARD: Figure = [
-    [0, 0], [0, 16], [0, 40], [-15, 28], [15, 28], [-9, 8], [9, 8],
-    [-9, 57], [9, 57], [0, 73],
-  ];
-  private static readonly POSES: Record<ExerciseId, { ready: Figure; active: Figure; alternate?: Figure; cue: string }> = {
+  private static readonly STAND: ArtPose = {
+    head: [0, -117], neck: [0, -98], waist: [0, -54],
+    arms: [[[13, -96], [19, -71], [21, -49]], [[-13, -96], [-19, -71], [-21, -49]]],
+    legs: [[[8, -55], [10, -27], [12, -4]], [[-8, -55], [-10, -27], [-12, -4]]],
+  };
+  private static readonly GUARD: ArtPose = {
+    ...ExerciseDemo.STAND, head: [4, -108], neck: [0, -89], waist: [-4, -50],
+    arms: [[[12, -88], [19, -69], [15, -102]], [[-13, -89], [-19, -68], [-9, -98]]],
+    legs: [[[5, -50], [19, -28], [26, -4]], [[-13, -50], [-23, -26], [-29, -4]]],
+  };
+  private static readonly POSES: Record<ExerciseId, { ready: ArtPose; active: ArtPose; mirror?: boolean; trace: ArtPoint[] }> = {
     squat: {
       ready: ExerciseDemo.STAND,
-      active: [[-9, 19], [-8, 32], [7, 56], [-21, 37], [5, 37], [-30, 31], [-8, 31], [-14, 60], [14, 60], [0, 73]],
-      cue: "Hips down · stand all the way up",
+      active: {
+        head: [13, -93], neck: [7, -77], waist: [-17, -46],
+        arms: [[[16, -75], [35, -68], [56, -74]], [[-4, -77], [21, -66], [43, -70]]],
+        legs: [[[-12, -44], [22, -37], [14, -4]], [[-23, -45], [13, -31], [-2, -4]]],
+      },
+      trace: [[-46, -80], [-46, -49]],
     },
     jumping_jack: {
       ready: ExerciseDemo.STAND,
-      active: [[0, -3], [0, 13], [0, 36], [-16, 0], [16, 0], [-8, -15], [8, -15], [-18, 53], [18, 53], [12, 73]],
-      cue: "Feet out + hands overhead · close",
+      active: {
+        ...ExerciseDemo.STAND,
+        arms: [[[12, -96], [30, -118], [15, -145]], [[-12, -96], [-30, -118], [-15, -145]]],
+        legs: [[[8, -55], [23, -30], [41, -4]], [[-8, -55], [-23, -30], [-41, -4]]],
+      },
+      trace: [[50, -58], [59, -80], [56, -109], [40, -132]],
     },
     high_knees: {
       ready: ExerciseDemo.STAND,
-      active: [[0, -1], [0, 15], [0, 39], [-14, 26], [17, 27], [-10, 13], [22, 38], [-23, 37], [9, 57], [0, 73]],
-      alternate: [[0, -1], [0, 15], [0, 39], [-17, 27], [14, 26], [-22, 38], [10, 13], [-9, 57], [23, 37], [0, 73]],
-      cue: "Lift one knee to hip height · switch",
+      active: {
+        ...ExerciseDemo.STAND, head: [7, -118], neck: [5, -99], waist: [0, -55],
+        arms: [[[15, -98], [34, -81], [38, -102]], [[-8, -99], [-22, -79], [-23, -62]]],
+        legs: [[[3, -55], [-3, -30], [-2, -4]], [[-7, -55], [27, -58], [29, -29]]],
+      },
+      mirror: true, trace: [[49, -32], [49, -64]],
     },
     air_punch: {
       ready: ExerciseDemo.GUARD,
-      active: [[-2, 0], [-2, 16], [0, 40], [-21, 16], [14, 29], [-34, 15], [9, 8], [-9, 56], [10, 57], [0, 73]],
-      alternate: [[2, 0], [2, 16], [0, 40], [-14, 29], [21, 16], [-9, 8], [34, 15], [-10, 57], [9, 56], [0, 73]],
-      cue: "One quick extension · pull back to guard",
+      active: {
+        ...ExerciseDemo.GUARD, head: [13, -108], neck: [9, -89],
+        arms: [[[20, -89], [42, -96], [68, -95]], [[-3, -88], [-8, -69], [10, -101]]],
+      },
+      mirror: true, trace: [[29, -111], [70, -111]],
     },
     lunge: {
       ready: ExerciseDemo.STAND,
-      active: [[4, 13], [4, 28], [2, 49], [-9, 39], [16, 41], [-14, 50], [20, 49], [-16, 64], [24, 52], [15, 73]],
-      alternate: [[-4, 13], [-4, 28], [-2, 49], [-16, 41], [9, 39], [-20, 49], [14, 50], [-24, 52], [16, 64], [-15, 73]],
-      cue: "Step long · bend both knees · step in",
+      active: {
+        head: [9, -95], neck: [5, -77], waist: [0, -37],
+        arms: [[[16, -76], [30, -64], [33, -77]], [[-8, -77], [-18, -57], [-13, -43]]],
+        legs: [[[-5, -37], [-27, -12], [-57, -4]], [[8, -37], [45, -33], [45, -4]]],
+      },
+      mirror: true, trace: [[15, 13], [48, 13]],
     },
   };
 
-  static draw(ctx: CanvasRenderingContext2D, id: ExerciseId, x: number, y: number, w: number): void {
-    const now = performance.now() / 1250;
+  static draw(ctx: CanvasRenderingContext2D, id: ExerciseId, x: number, y: number, w: number, h: number): void {
+    const time = performance.now() / (id === "air_punch" ? 750 : id === "high_knees" ? 870 : 1560);
     const demo = ExerciseDemo.POSES[id];
-    const moving = !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const active = moving && demo.alternate && Math.floor(now) % 2 ? demo.alternate : demo.active;
-    const phase = moving ? (1 - Math.cos(now * 2 * Math.PI)) / 2 : 1;
-    const p = demo.ready.map(([jx, jy], i): Joint => [
-      jx + (active[i][0] - jx) * phase,
-      jy + (active[i][1] - jy) * phase,
-    ]);
-    const bottom = p[9][1];
-    const leftFoot: Joint = [p[7][0] - (id === "lunge" ? 11 * phase : 0), bottom];
-    const rightFoot: Joint = [p[8][0] + (id === "lunge" ? 8 * phase : p[9][0]), bottom];
-    const kneeLift = id === "high_knees" ? 18 * phase : 0;
-    const arm = (i: number): Joint => [p[i][0], p[i][1]];
+    const moving = !DuelMotionArt.reduced();
+    const phase = moving ? ((1 - Math.cos(time * 2 * Math.PI)) / 2) ** (id === "air_punch" ? 2.4 : 0.72) : 1;
+    const flip = moving && demo.mirror && Math.floor(time) % 2 ? -1 : 1;
+    DuelMotionArt.stage(ctx, x, y, w, h, "#c8ff91");
+    const scale = Math.min(w / 274, (h - 66) / 158);
     ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = "rgba(15,15,14,0.87)";
-    ctx.fillRect(-w / 2, -42, w, 124);
-    ctx.strokeStyle = "#f4f4f0";
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.arc(p[0][0], p[0][1] * 0.86 - 19, 5, 0, 2 * Math.PI);
-    const line = (...points: Joint[]) => {
-      points.forEach(([px, py], i) => {
-        if (!i) ctx.moveTo(px, py * 0.86 - 20);
-        else ctx.lineTo(px, py * 0.86 - 20);
-      });
-    };
-    line(p[0], p[1], p[2]);
-    line(arm(5), arm(3), p[1], arm(4), arm(6));
-    line([leftFoot[0], leftFoot[1] - (active === demo.alternate ? 0 : kneeLift)], p[7], p[2], p[8],
-      [rightFoot[0], rightFoot[1] - (active === demo.alternate ? kneeLift : 0)]);
-    ctx.stroke();
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#c8ff00";
-    ctx.font = CanvasFonts.label(10);
-    ctx.fillText("MOVE DEMO", 0, -28, w - 10);
-    ctx.fillStyle = "#f4f4f0";
-    ctx.font = CanvasFonts.hud(12);
-    ctx.fillText(demo.cue, 0, 68, w - 14);
+    ctx.translate(x + w / 2, y + h - 51);
+    ctx.scale(scale * flip, scale);
+    DuelMotionArt.line(ctx, "#576574", 1, [-97, 7], [97, 7]);
+    if (moving && phase > 0.27) {
+      ctx.globalAlpha = 0.20 * phase;
+      DuelMotionArt.fighter(ctx, demo.ready, "#f4f4f0", "training");
+      ctx.globalAlpha = 1;
+    }
+    DuelMotionArt.fighter(ctx, DuelMotionArt.mix(demo.ready, demo.active, phase), "#c8ff91", "training");
+    ctx.globalAlpha = 0.35 + phase * 0.65;
+    DuelMotionArt.line(ctx, "#c8ff91", 2, ...demo.trace);
+    const end = demo.trace[demo.trace.length - 1];
+    const prev = demo.trace[demo.trace.length - 2];
+    const angle = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
+    const tip = (a: number): ArtPoint => [end[0] - 7 * Math.cos(angle + a), end[1] - 7 * Math.sin(angle + a)];
+    DuelMotionArt.polygon(ctx, "#c8ff91", end, tip(0.61), tip(-0.61));
+    if (id === "air_punch" && phase > 0.78) DuelMotionArt.burst(ctx, 84, -94, 19, 1 - phase, "#ffb754");
     ctx.restore();
+    const label = ExerciseMenu.ALL.find((move) => move.id === id)?.label ?? id;
+    DuelMotionArt.label(ctx, label.toUpperCase(), x + w / 2, y + h - 15, "#c8ff91");
   }
 }
 
@@ -128,10 +129,20 @@ export class RepRival implements Mode {
   private sweat = 0;
   private awaitingPick: PlayerId | null = null;
   private message = "FIRST TO 10";
+  private solo = false;
+  private soloElapsed = 0;
+  private soloIndex = 0;
+  private soloSetReps = 0;
+  private static readonly SET_MS = 15000;
 
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
-    this.beginRound(`GO — ${this.label()}`);
+    this.solo = ctx.solo ?? false;
+    this.soloElapsed = 0;
+    this.soloIndex = 0;
+    this.soloSetReps = 0;
+    this.exercise = ExerciseMenu.ALL[0].id;
+    this.beginRound(this.solo ? `SET 1/${ExerciseMenu.ALL.length}` : `GO — ${this.label()}`);
     this.roundStartsAt = -Infinity;
     this.lastFrame = -Infinity;
   }
@@ -153,6 +164,7 @@ export class RepRival implements Mode {
   }
 
   setExercise(id: ExerciseId): void {
+    if (this.solo) return;
     if (this.exercise !== id) this.roundStartsAt = this.lastFrame;
     this.exercise = id;
     this.message = `NEXT UP: ${this.label()}`;
@@ -187,7 +199,8 @@ export class RepRival implements Mode {
     this.reps[player] += 1;
     this.pulseAt[player] = performance.now();
     this.notable.push(`${player} ${this.exercise}`);
-    if (this.reps[player] >= this.goal(player)) this.finish(player);
+    if (this.solo) this.soloSetReps += 1;
+    else if (this.reps[player] >= this.goal(player)) this.finish(player);
   }
 
   private finish(winner: PlayerId): void {
@@ -200,17 +213,44 @@ export class RepRival implements Mode {
     };
   }
 
-  update(_dtMs: number, features: PlayerFeatures[], events: PoseEvent[], poses: FramePoses | null): void {
-    const ts = poses?.timestampMs ?? events[0]?.timestampMs;
-    if (ts === undefined || ts <= this.lastFrame) return;
-    this.lastFrame = ts;
+  update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[], poses: FramePoses | null): void {
     if (this.finished) return;
-    this.sweat += features.reduce((s, f) => s + f.energy, 0);
-    for (const event of events) {
-      if (event.type !== "rep" || event.meta?.exercise !== this.exercise) continue;
-      const start = event.meta.startedAt;
-      if (typeof start === "number" && start <= this.roundStartsAt) continue;
-      this.credit(event.player);
+    const activeEvents = this.solo ? events.filter((event) => event.player === "p1") : events;
+    const ts = poses?.timestampMs ?? activeEvents[0]?.timestampMs;
+    if (this.solo) this.advanceCircuit(dtMs, poses?.timestampMs);
+    if (this.finished) return;
+    if (ts !== undefined && ts > this.lastFrame) {
+      this.lastFrame = ts;
+      this.sweat += features.reduce((s, f) => s + (!this.solo || f.player === "p1" ? f.energy : 0), 0);
+      for (const event of activeEvents) {
+        if (event.type !== "rep" || event.meta?.exercise !== this.exercise) continue;
+        const start = event.meta.startedAt;
+        if (typeof start === "number" && start <= this.roundStartsAt) continue;
+        this.credit(event.player);
+      }
+    }
+  }
+
+  private advanceCircuit(dtMs: number, sampleAt?: number): void {
+    this.soloElapsed += dtMs;
+    const index = Math.floor(this.soloElapsed / RepRival.SET_MS);
+    if (index >= ExerciseMenu.ALL.length) {
+      this.finished = true;
+      this.message = "PRACTICE COMPLETE";
+      this.result = {
+        winner: this.reps.p1 > 0 ? "p1" : "draw", scores: { ...this.reps },
+        notable: this.notable.slice(-6), sweat: Math.round(this.sweat),
+      };
+      return;
+    }
+    if (index !== this.soloIndex) {
+      this.soloIndex = index;
+      this.exercise = ExerciseMenu.ALL[index].id;
+      this.soloSetReps = 0;
+      // Do not count cycles already underway when the next exercise appears.
+      this.roundStartsAt = Math.max(this.lastFrame, sampleAt ?? performance.now());
+      this.pulseAt.p1 = -Infinity;
+      this.message = `SET ${index + 1}/${ExerciseMenu.ALL.length}`;
     }
   }
 
@@ -223,15 +263,31 @@ export class RepRival implements Mode {
     ctx.fillRect(0, 0, w, 66);
     ctx.fillStyle = "#f4f4f0";
     ctx.font = CanvasFonts.title(20);
-    ctx.fillText(`REPS — ${this.label().toUpperCase()}`, 16, 28, w - 32);
+    ctx.fillText(this.solo ? "PRACTICE CIRCUIT" : "REP RACE", 16, 28, w - 32);
     ctx.font = CanvasFonts.hud(13);
     ctx.fillStyle = "#d1d1c8";
-    ctx.fillText(this.message, 16, 50, w - 32);
+    ctx.fillText(this.solo ? `SET ${this.soloIndex + 1}/${ExerciseMenu.ALL.length}` : this.message, 16, 50, w - 32);
 
-    const y = Math.max(122, h * 0.51);
-    ExerciseDemo.draw(ctx, this.exercise, w * 0.5, y, Math.min(244, w * 0.46));
-    this.drawScore(ctx, "p1", w * 0.135, y, "#ff5a00", w);
-    this.drawScore(ctx, "p2", w * 0.865, y, "#c8ff00", w);
+    const y = Math.max(126, h * 0.56);
+    ExerciseDemo.draw(ctx, this.exercise, w * 0.238, 76, w * 0.524, h - 90);
+    this.drawScore(ctx, "p1", w * 0.122, y, "#ff885b", w);
+    if (this.solo) {
+      const remaining = this.finished ? 0 : RepRival.SET_MS - this.soloElapsed % RepRival.SET_MS;
+      const cx = w * 0.878;
+      ctx.strokeStyle = "#39424c";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(cx, y - 1, 33, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#c8ff91";
+      ctx.beginPath();
+      ctx.arc(cx, y - 1, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remaining / RepRival.SET_MS);
+      ctx.stroke();
+      DuelMotionArt.label(ctx, `${Math.ceil(remaining / 1000)}s`, cx, y + 5, "#c8ff91");
+      DuelMotionArt.label(ctx, `${this.soloSetReps} THIS SET`, cx, y + 55);
+    } else {
+      this.drawScore(ctx, "p2", w * 0.878, y, "#c8ff00", w);
+    }
     ctx.restore();
   }
 
@@ -250,7 +306,7 @@ export class RepRival implements Mode {
     ctx.fillText(String(this.reps[player]), x, y + 13, width - 8);
     ctx.font = CanvasFonts.label(12);
     ctx.fillStyle = "#f4f4f0";
-    ctx.fillText(`${player.toUpperCase()} · ${this.goal(player)} TO WIN`, x, y + 35, width - 8);
+    ctx.fillText(this.solo ? "TOTAL REPS" : `${player.toUpperCase()} / ${this.goal(player)}`, x, y + 35, width - 8);
   }
 
   isFinished(): boolean {
