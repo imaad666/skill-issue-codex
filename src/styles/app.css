@@ -22,14 +22,27 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 ::selection { color: var(--brand-ink); background: var(--brand-black); }
 
 .cabinet {
+  --arcade-backdrop: url("../assets/arcade-world.webp");
   display: flex;
   min-height: 100vh;
   flex-direction: column;
   margin: 0;
   border: 0;
-  background: var(--brand-ink);
+  isolation: isolate;
+  background: #17133e;
   box-shadow: none;
 }
+
+.cabinet::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: var(--scoreboard-h) 0 0;
+  background: linear-gradient(rgb(16 12 37 / 45%), rgb(16 12 37 / 58%)), var(--arcade-backdrop) center / cover no-repeat;
+  pointer-events: none;
+}
+
+.cabinet--title::before { background: var(--arcade-backdrop) center / cover no-repeat; }
 
 .scoreboard {
   position: sticky;
@@ -70,17 +83,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 }
 
 .screen--center { align-items: stretch; justify-content: flex-start; text-align: left; }
-.screen--scene { isolation: isolate; }
-.screen--scene::before {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  inset: var(--scoreboard-h) 0 0;
-  background-image: linear-gradient(180deg, rgba(16, 23, 19, .36), rgba(16, 23, 19, .1) 44%, rgba(16, 23, 19, .48)), url("../assets/modes/fitness-arena.svg");
-  background-position: center;
-  background-size: cover;
-  pointer-events: none;
-}
 .panel__title {
   margin: 0;
   font: 400 clamp(1.15rem, 2.6vw, 2rem)/1.35 var(--font-display);
@@ -150,28 +152,18 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   padding: clamp(24px, 5vh, 56px) 20px;
   text-align: center;
   overflow: hidden;
-  isolation: isolate;
 }
-.screen--title::before,
-.screen--title::after {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  inset: var(--scoreboard-h) 0 0;
-  pointer-events: none;
-}
-.screen--title::before {
-  z-index: -2;
-  background: #17133e url("../assets/modes/title-arcade.svg") center / cover no-repeat;
-  animation: title-backdrop-shift 28s steps(7, end) infinite alternate;
-}
-.screen--title::after { content: none; }
 .title-stack {
   display: grid;
   width: min(100%, 780px);
   justify-items: center;
   gap: 13px;
   animation: title-arrive 520ms steps(5, end) both;
+}
+.title-mark {
+  display: block;
+  width: clamp(72px, 15vmin, 128px);
+  height: auto;
 }
 .title-box {
   width: fit-content;
@@ -189,10 +181,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .title-actions .btn:first-child:hover,
 .title-actions .btn:first-child:focus-visible { background: var(--brand-black); color: var(--brand-ink); }
 .screen--title .hero-brand { overflow-wrap: anywhere; }
-@keyframes title-backdrop-shift {
-  from { background-position: 48% center; }
-  to { background-position: 52% center; }
-}
 @keyframes title-arrive {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
@@ -249,11 +237,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .mode-tile--planned .mode-tile__art svg { color: var(--brand-lime); }
 .screen--calibration .panel__title { color: var(--brand-white); text-shadow: 2px 2px 0 var(--brand-black); }
 .screen--calibration .panel { width: min(100%, 960px); background: rgba(88, 185, 88, .94); }
-.screen--play::before { content: none; }
 .mode-select__footer { align-items: center; }
-.mode-select__footer .btn { margin: 0; }
+.mode-select__footer .btn { margin: 0; background: var(--brand-ink); }
+.mode-select__footer .btn:is(:hover, :focus-visible) { background: var(--brand-black); }
 .mode-select__hint { color: var(--brand-white); }
-.mode-select__hint span { color: var(--brand-cyan); }
+.mode-select__hint span { color: var(--brand-lime); }
 
 .field { display: flex; flex-direction: column; gap: 7px; text-align: left; }
 .field label { color: var(--brand-muted); font-size: .68rem; letter-spacing: .04em; text-transform: uppercase; }
@@ -262,6 +250,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 
 .screen--profiles { gap: clamp(14px, 2vw, 24px); }
 .profile-setup__header, .profile-camera__top, .player-profile__header, .profile-setup__footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.profile-setup__header, .profile-setup__grid, .profile-setup__footer,
+.screen--summary > .grid-2,
+.screen--summary .btn, .screen--play .hud > .btn,
+.screen--play :is(.hud__block, .commentator, .patch-panel) { background: var(--brand-ink); }
+.profile-setup__header, .profile-setup__footer { padding: 14px; border: 1px solid var(--brand-black); }
+.screen--summary > :is(.panel__title, .privacy-note) { color: var(--brand-white); }
+.screen--summary .btn:is(:hover, :focus-visible),
+.screen--play .hud > .btn:is(:hover, :focus-visible) { background: var(--brand-black); }
 .profile-setup__eyebrow, .profile-setup__required, .profile-camera__title, .profile-camera__privacy, .player-profile__number, .player-profile__role { margin: 0; font: 500 .65rem/1.4 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
 .profile-setup__eyebrow { margin-bottom: 8px; color: var(--brand-cyan); }
 .profile-setup__intro { max-width: 52ch; margin: 8px 0 0; color: var(--brand-muted); font-size: .8rem; }
@@ -308,7 +304,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   gap: clamp(6px, 1vw, 14px);
   align-items: stretch;
   background-color: #151653;
-  background-image: linear-gradient(rgba(16, 23, 19, .2), rgba(16, 23, 19, .18)), url("../assets/modes/fitness-arena.svg");
+  background-image: linear-gradient(rgb(16 12 37 / 20%), rgb(16 12 37 / 18%)), var(--arcade-backdrop);
   background-position: center;
   background-size: cover;
   padding: 10px;

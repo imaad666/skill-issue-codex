@@ -5,6 +5,7 @@ export class TitleScreen {
     root.innerHTML = `
       <section class="screen screen--title">
         <div class="title-stack">
+          <img class="title-mark" src="${import.meta.env.BASE_URL}brand-mark.png" width="256" height="256" alt="" />
           <div class="title-box title-box--brand">
             <h1 class="hero-brand">${BRAND}<span>!!</span></h1>
           </div>
