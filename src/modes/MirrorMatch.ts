@@ -2,6 +2,7 @@ import type { PlayerFeatures } from "../pose/Features";
 import type { PlayerId } from "../pose/types";
 import type { RuleCard } from "../patch/RuleCard";
 import type { Mode, ModeContext, ModeResult } from "./Mode";
+import type { FigureRig } from "./MotionFigure";
 import { PoseTargetGuide } from "./PoseTargetGuide";
 
 export class MirrorMatch implements Mode {
@@ -17,6 +18,7 @@ export class MirrorMatch implements Mode {
   private rules!: RuleCard;
   private width = 640;
   private height = 360;
+  private solo = false;
   private windowMs = 1800;
   private remaining = 1800;
   private score = 0;
@@ -26,8 +28,9 @@ export class MirrorMatch implements Mode {
   private notable: string[] = [];
   private sweat = 0;
   private matches = MirrorMatch.emptyMatches();
-  private feedback = "";
+  private feedback: "SYNCED" | "MISSED" | undefined;
   private feedbackMs = 0;
+  private rigs: Partial<Record<PlayerId, FigureRig>> = {};
 
   private static emptyMatches(): Record<PlayerId, { score: number; tracked: boolean }> {
     return { p1: { score: 0, tracked: false }, p2: { score: 0, tracked: false } };
@@ -36,11 +39,13 @@ export class MirrorMatch implements Mode {
   setup(ctx: ModeContext): void {
     this.width = ctx.width;
     this.height = ctx.height;
+    this.solo = ctx.solo ?? false;
     this.score = this.combo = this.beats = this.heldMs = this.sweat = 0;
-    this.feedback = "";
+    this.feedback = undefined;
     this.feedbackMs = 0;
     this.notable = [];
     this.matches = MirrorMatch.emptyMatches();
+    this.rigs = {};
     this.applyRules(ctx.rules);
     this.remaining = this.windowMs;
   }
@@ -52,7 +57,7 @@ export class MirrorMatch implements Mode {
   }
 
   private target() {
-    return MirrorMatch.MOVES[this.beats % MirrorMatch.MOVES.length]!;
+    return MirrorMatch.MOVES[Math.min(this.beats, MirrorMatch.BEATS - 1) % MirrorMatch.MOVES.length]!;
   }
 
   private threshold(player: PlayerId): number {
@@ -62,17 +67,23 @@ export class MirrorMatch implements Mode {
   update(dtMs: number, features: PlayerFeatures[]): void {
     if (this.isFinished()) return;
     this.feedbackMs -= dtMs;
-    this.sweat += features.reduce((sum, f) => sum + f.energy, 0);
+    const players = this.solo ? ["p1"] as const : PoseTargetGuide.PLAYERS;
     const windowTime = Math.min(dtMs, this.remaining / this.rules.speedMultiplier);
     this.remaining -= dtMs * this.rules.speedMultiplier;
     this.matches = MirrorMatch.emptyMatches();
-    for (const f of features) this.matches[f.player] = PoseTargetGuide.match(this.target(), f);
-    const synced = PoseTargetGuide.PLAYERS.every((p) => this.matches[p].score >= this.threshold(p));
+    for (const player of players) {
+      const f = features.find((sample) => sample.player === player);
+      this.rigs[player] = f ? PoseTargetGuide.tracked(f, this.rigs[player], dtMs) : undefined;
+      if (!f) continue;
+      this.sweat += f.energy;
+      this.matches[player] = PoseTargetGuide.match(this.target(), f);
+    }
+    const synced = players.every((p) => this.matches[p].score >= this.threshold(p));
     this.heldMs = synced ? this.heldMs + windowTime : 0;
     if (this.heldMs >= MirrorMatch.HOLD_MS) {
       this.combo += 1;
       this.score += 100 + this.combo * 15;
-      this.notable.push(`synced ${this.target().label}`);
+      this.notable.push(`${this.solo ? "held" : "synced"} ${this.target().label}`);
       this.advance("SYNCED");
     } else if (this.remaining <= 0) {
       this.combo = 0;
@@ -92,25 +103,26 @@ export class MirrorMatch implements Mode {
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
-    const meter = (p: PlayerId) => {
-      const { score, tracked } = this.matches[p];
-      const mark = this.threshold(p);
-      return { value: score, mark, text: !tracked ? "STEP INTO FRAME" : `${Math.round(score * 100)}%${score >= mark ? "  HOLD" : ""}` };
-    };
-    const status = this.feedbackMs > 0 ? `  ·  ${this.feedback}` : "";
-    PoseTargetGuide.draw(ctx, this.width, this.height, "SYNC",
-      `${this.score} PTS  ·  x${this.combo}  ·  ${Math.min(this.beats + 1, MirrorMatch.BEATS)}/${MirrorMatch.BEATS}${status}`,
-      this.target(), this.remaining / this.windowMs, { p1: meter("p1"), p2: meter("p2") });
+    const meter = (p: PlayerId) => ({ value: this.matches[p].score, mark: this.threshold(p), rig: this.rigs[p] });
+    const previous = this.beats && !this.isFinished() ? MirrorMatch.MOVES[(this.beats - 1) % MirrorMatch.MOVES.length] : undefined;
+    PoseTargetGuide.draw(ctx, this.width, this.height,
+      `${this.score} PTS  ·  x${this.combo}  ·  ${Math.min(this.beats + 1, MirrorMatch.BEATS)}/${MirrorMatch.BEATS}`,
+      this.target(), previous, this.isFinished() ? 200 : this.windowMs - this.remaining, this.remaining / this.windowMs,
+      { p1: meter("p1"), p2: meter("p2") }, this.solo, this.heldMs / MirrorMatch.HOLD_MS,
+      this.feedback && this.feedbackMs > 0 ? { success: this.feedback === "SYNCED", strength: this.feedbackMs / 450 } : undefined);
   }
 
   isFinished(): boolean { return this.beats >= MirrorMatch.BEATS; }
 
   getResult(): ModeResult {
-    return { winner: "coop", scores: { p1: this.score, p2: this.score }, notable: this.notable.slice(-6), sweat: Math.round(this.sweat) };
+    return {
+      winner: this.solo ? (this.isFinished() && this.score > 0 ? "p1" : "draw") : "coop",
+      scores: { p1: this.score, p2: this.solo ? 0 : this.score }, notable: this.notable.slice(-6), sweat: Math.round(this.sweat),
+    };
   }
 
   getHud(): Record<string, string | number> {
-    return { score: this.score, combo: this.combo, pose: this.target().label, beat: `${Math.min(this.beats + 1, MirrorMatch.BEATS)}/${MirrorMatch.BEATS}` };
+    return { score: this.score, combo: this.combo, beat: `${Math.min(this.beats + 1, MirrorMatch.BEATS)}/${MirrorMatch.BEATS}` };
   }
 
   destroy(): void {}
