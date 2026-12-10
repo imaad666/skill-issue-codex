@@ -2,7 +2,7 @@ import { PoseEvent } from "../pose/EventLayer";
 import { Persona, RoastBank } from "./lines";
 
 export class Commentator {
-  private line = "Cabinet online. Don’t freeze.";
+  private line = "Camera warmed up. Try not to flinch.";
   private persona: Persona = "english";
   private voice = true;
   private lastSpeak = 0;
