@@ -13,4 +13,4 @@ Built for the Codex Community Hackathon Kochi — Fitness Edition, at TinkerSpac
 - Vite, TypeScript, and Canvas 2D
 - Webcam pose tracking with MediaPipe
 - Eleven movement-based game modes
-- Patch Notes, a roast commentator, and an optional online relay
+- Patch Notes, a roast commentator, and an optional local patch service
