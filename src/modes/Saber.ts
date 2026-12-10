@@ -4,6 +4,7 @@ import { FramePoses, PlayerId, Vec2 } from "../pose/types";
 import { RuleCard } from "../patch/RuleCard";
 import { Mode, ModeContext, ModeResult } from "./Mode";
 import { CanvasFonts } from "../shell/CanvasFonts";
+import { ArtPoint, ArtPose, DuelMotionArt } from "./DuelMotionArt";
 
 /** Phone top-edge direction from deviceorientation alpha/beta (degrees). */
 export class PhoneAim {
@@ -52,6 +53,160 @@ interface SaberFighter {
   wins: number;
   stamina: number;
   lastStepMs: number;
+  hitAt: number;
+  trail: Array<{ x: number; y: number; ax: number; ay: number; at: number }>;
+}
+
+class SaberArt {
+  private static image: HTMLImageElement | undefined;
+  private static readonly READY: ArtPose = {
+    head: [0, -101], neck: [0, -82], waist: [0, -44],
+    arms: [[[12, -81], [24, -64], [38, -72]], [[-12, -81], [-24, -62], [-7, -61]]],
+    legs: [[[9, -44], [21, -24], [32, -4]], [[-9, -44], [-19, -25], [-29, -4]]],
+  };
+  private static readonly GUARD: ArtPose = {
+    ...SaberArt.READY,
+    arms: [[[13, -82], [10, -65], [-17, -91]], [[-13, -82], [-10, -65], [17, -91]]],
+  };
+  private static readonly TARGET: ArtPose = {
+    ...SaberArt.READY,
+    arms: [[[12, -81], [20, -61], [17, -42]], [[-12, -81], [-20, -61], [-17, -42]]],
+  };
+
+  static load(): void {
+    if (SaberArt.image || typeof Image === "undefined") return;
+    SaberArt.image = new Image();
+    SaberArt.image.src = `${import.meta.env.BASE_URL}guides/saber/blade.png`;
+  }
+
+  private static blade(ctx: CanvasRenderingContext2D, hand: ArtPoint, angle: number, color: string, length: number): void {
+    ctx.save();
+    ctx.translate(...hand);
+    ctx.rotate(angle + Math.PI / 2);
+    const base: ArtPoint = [0, -length * 0.15];
+    const tip: ArtPoint = [0, -length];
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 14;
+    DuelMotionArt.line(ctx, color, 5, base, tip);
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha *= 0.84;
+    DuelMotionArt.line(ctx, color, 10, base, tip);
+    ctx.globalAlpha = Math.min(1, ctx.globalAlpha / 0.84);
+    const image = SaberArt.image;
+    if (image?.complete && image.naturalWidth) {
+      const scale = length / 307.4;
+      ctx.drawImage(image, -40 * scale, -333 * scale, 80 * scale, 384 * scale);
+    } else {
+      DuelMotionArt.line(ctx, "#dff9ff", 2.7, base, tip);
+      DuelMotionArt.line(ctx, "#758da0", 7, [0, -length * 0.15], [0, length * 0.1]);
+      DuelMotionArt.line(ctx, "#e2eef7", 2, [-1.6, -length * 0.10], [-1.6, length * 0.07]);
+    }
+    ctx.restore();
+  }
+
+  private static sweep(ctx: CanvasRenderingContext2D, hand: ArtPoint, angle: number, distance: number, color: string): void {
+    const span = 0.95;
+    for (let i = 0; i < 9; i++) {
+      const from = angle - span + i * span / 9;
+      const to = from + span / 9 + 0.025;
+      ctx.globalAlpha = 0.05 + 0.055 * i;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1 + 0.8 * i;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(...hand, distance, from, to);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  static guide(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, guard: boolean, now: number): void {
+    const tint = guard ? "#c8ff91" : "#80dfff";
+    DuelMotionArt.stage(ctx, x, y, width, height, tint);
+    const scale = Math.min(width / (guard ? 190 : 250), (height - 48) / 165);
+    const t = DuelMotionArt.reduced() ? 0.82 : (1 - Math.cos(now * Math.PI * 2 / 1700)) / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 1, y + 1, width - 2, height - 27);
+    ctx.clip();
+    ctx.translate(x + width * (guard ? 0.5 : 0.39), y + height - 39);
+    ctx.scale(scale, scale);
+    if (guard) {
+      ctx.globalAlpha = 0.18 * t;
+      DuelMotionArt.fighter(ctx, SaberArt.READY, tint, "visor");
+      ctx.globalAlpha = 1;
+      DuelMotionArt.fighter(ctx, DuelMotionArt.mix(SaberArt.READY, SaberArt.GUARD, t), tint, "visor");
+      if (t > 0.5) {
+        DuelMotionArt.line(ctx, "#c8ff91", 2.4, [-35, -106], [-24, -116], [24, -116], [35, -106]);
+        DuelMotionArt.line(ctx, "#c8ff91", 2.4, [-24, -65], [-33, -72], [-36, -83]);
+        DuelMotionArt.line(ctx, "#c8ff91", 2.4, [36, -83], [33, -72], [24, -65]);
+      }
+    } else {
+      const reach: ArtPoint = [32 + t * 19, -69 + Math.sin(t * Math.PI) * -9];
+      const angle = -1.48 + t * 1.84;
+      const pose = DuelMotionArt.mix(SaberArt.READY, {
+        ...SaberArt.READY, head: [7, -101], neck: [4, -82],
+        arms: [[[15, -81], [31, -71], reach], SaberArt.READY.arms[1]],
+      }, t);
+      const hand = pose.arms[0][2];
+      SaberArt.sweep(ctx, hand, angle, 93, tint);
+      SaberArt.blade(ctx, hand, angle, tint, 93);
+      DuelMotionArt.fighter(ctx, pose, tint, "visor");
+    }
+    ctx.restore();
+    DuelMotionArt.label(ctx, guard ? "CROSS GUARD" : "WIDE SWING", x + width / 2, y + height - 13, tint);
+  }
+
+  static live(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number,
+    fighter: SaberFighter, enemy: boolean, guard: boolean, target: boolean, solo: boolean, now: number): void {
+    const color = enemy ? "#c8ff91" : "#80dfff";
+    DuelMotionArt.stage(ctx, x, y, width, height, color);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 1, y + 1, width - 2, height - 27);
+    ctx.clip();
+    const scale = Math.min(width / 197, (height - 40) / 147);
+    ctx.translate(x + width / 2, y + height - 39);
+    ctx.scale(scale, scale);
+    const lean = Math.max(-1, Math.min(1, fighter.lean)) * 15;
+    const hit = Math.max(0, 1 - (now - fighter.hitAt) / 460);
+    const wristCenter = solo ? 0.5 : enemy ? 0.75 : 0.25;
+    const gripAt = (px: number, py: number): ArtPoint => [
+      -Math.max(-0.29, Math.min(0.29, px - wristCenter)) * 167,
+      -50 - (1 - Math.max(0, Math.min(1, py))) * 66,
+    ];
+    const tracked = !!fighter.wrists;
+    const grip: ArtPoint = tracked ? gripAt(fighter.tip.x, fighter.tip.y) : SaberArt.READY.arms[0][2];
+    const pose: ArtPose = target ? SaberArt.TARGET : guard ? SaberArt.GUARD : {
+      ...SaberArt.READY, head: [-lean, -101], neck: [-lean, -82],
+      arms: [[[12 - lean, -81], [(grip[0] + 12 - lean) / 2, (grip[1] - 68) / 2], grip], SaberArt.READY.arms[1]],
+    };
+    if (!tracked && !target) ctx.globalAlpha = 0.42;
+    if (tracked && !guard) {
+      if (!DuelMotionArt.reduced()) {
+        const recent = fighter.trail.filter((sample) => now - sample.at < 260);
+        for (let i = 1; i < recent.length; i++) {
+          const a = recent[i - 1], b = recent[i];
+          const p = gripAt(a.x, a.y), q = gripAt(b.x, b.y);
+          ctx.globalAlpha = 0.14 + (1 - (now - b.at) / 260) * 0.55;
+          DuelMotionArt.line(ctx, color, 1 + i * 0.35, [p[0] + a.ax * 60, p[1] + a.ay * 60], [q[0] + b.ax * 60, q[1] + b.ay * 60]);
+        }
+        ctx.globalAlpha = 1;
+      }
+      SaberArt.blade(ctx, grip, Math.atan2(fighter.aim.y, fighter.aim.x), color, 64);
+    }
+    DuelMotionArt.fighter(ctx, pose, color, "visor");
+    if (target) {
+      DuelMotionArt.oval(ctx, [0, -63], 12, 12, "#172021");
+      DuelMotionArt.oval(ctx, [0, -63], 8, 8, color);
+      DuelMotionArt.oval(ctx, [0, -63], 4, 4, "#172021");
+    }
+    if (hit > 0) DuelMotionArt.burst(ctx, 10, -78, 36, DuelMotionArt.reduced() ? 0.28 : 1 - hit, "#fff6ae");
+    ctx.restore();
+    const state = target ? "TARGET" : !tracked ? "NO TRACK" : now < fighter.stunnedUntil ? "STUNNED" :
+      guard ? "GUARD" : fighter.swinging ? "SWING" : "LIVE";
+    DuelMotionArt.label(ctx, target ? state : `${enemy ? "P2" : "P1"} / ${state}`, x + width / 2, y + height - 13, color);
+  }
 }
 
 export class Saber implements Mode {
@@ -73,9 +228,15 @@ export class Saber implements Mode {
   private sweat = 0;
   private flash = "";
   private flashUntil = 0;
+  private solo = false;
+  private elapsed = 0;
+  private static readonly SOLO_ROUND_MS = 25000;
   private guardActive: Record<PlayerId, boolean> = { p1: false, p2: false };
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
+    this.solo = ctx.solo ?? false;
+    this.elapsed = 0;
+    SaberArt.load();
     this.width = ctx.width;
     this.height = ctx.height;
     this.p1 = Saber.fresh();
@@ -111,6 +272,8 @@ export class Saber implements Mode {
       wins: 0,
       stamina: SaberRules.staminaMax,
       lastStepMs: 0,
+      hitAt: -Infinity,
+      trail: [],
     };
   }
 
@@ -124,9 +287,11 @@ export class Saber implements Mode {
 
   update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[], _poses: FramePoses | null): void {
     if (this.finished) return;
-    this.sweat += features.reduce((s, f) => s + f.energy, 0);
+    this.elapsed += dtMs;
+    const active = this.solo ? features.filter((f) => f.player === "p1") : features;
+    this.sweat += active.reduce((s, f) => s + f.energy, 0);
     const now = performance.now();
-    const observed = features.filter((f) => f.limbDirections[8] && (f.arms.left || f.arms.right));
+    const observed = active.filter((f) => f.limbDirections[8] && (f.arms.left || f.arms.right));
 
     const committed: PlayerId[] = [];
     for (const id of ["p1", "p2"] as PlayerId[]) {
@@ -139,6 +304,7 @@ export class Saber implements Mode {
         f.wrists = null;
         f.swinging = false;
         f.swingFrom = null;
+        f.trail = [];
       }
       if (now - f.lastStepMs >= SaberRules.staminaRegenDelayMs) {
         f.stamina = Math.min(
@@ -185,6 +351,11 @@ export class Saber implements Mode {
         self.swingFrom = previous?.[self.hand] ?? tip;
       }
       if (self.swinging) {
+        const last = self.trail[self.trail.length - 1];
+        if (!last || last.x !== tip.x || last.y !== tip.y) {
+          self.trail = [...self.trail.filter((sample) => now - sample.at < 260),
+            { ...tip, ax: self.aim.x, ay: self.aim.y, at: now }].slice(-11);
+        }
         if (self.swingFrom) {
           self.swingReach = Math.max(
             self.swingReach,
@@ -218,13 +389,14 @@ export class Saber implements Mode {
       this.resolveCommittedSwing(player, now);
     }
 
-    if (this.p1.hp <= 0 || this.p2.hp <= 0) this.endRound();
+    if (this.p1.hp <= 0 || this.p2.hp <= 0 || (this.solo && this.elapsed >= Saber.SOLO_ROUND_MS)) this.endRound();
   }
 
   private resolveCommittedSwing(attacker: PlayerId, now: number): void {
     const defenderId = this.other(attacker);
     const def = this.fighter(defenderId);
-    if (!def.wrists || now < def.stunnedUntil || now < this.fighter(attacker).stunnedUntil) return;
+    const practiceTarget = this.solo && defenderId === "p2";
+    if ((!practiceTarget && !def.wrists) || now < def.stunnedUntil || now < this.fighter(attacker).stunnedUntil) return;
 
     if (this.guardActive[defenderId]) {
       // Guard break when attack aligns with a static guard (simplified angle proxy)
@@ -249,18 +421,19 @@ export class Saber implements Mode {
     let dmg = SaberRules.damage;
     if (this.rules.target === attacker) dmg *= this.rules.damageMultiplier;
     def.hp = Math.max(0, def.hp - dmg);
+    def.hitAt = now;
     this.flash = `HIT  −${Math.round(dmg)}`;
     this.flashUntil = now + 450;
     this.notable.push(`${attacker} struck ${defenderId}`);
   }
 
   private endRound(): void {
-    const winner: PlayerId = this.p1.hp > this.p2.hp ? "p1" : "p2";
-    this.fighter(winner).wins += 1;
-    if (this.fighter(winner).wins >= 2 || this.round >= 3) {
+    const winner: PlayerId | "draw" = this.solo && this.p1.hp === this.p2.hp ? "draw" : this.p1.hp > this.p2.hp ? "p1" : "p2";
+    if (winner !== "draw") this.fighter(winner).wins += 1;
+    if (this.p1.wins >= 2 || this.p2.wins >= 2 || this.round >= 3) {
       this.finished = true;
       this.result = {
-        winner,
+        winner: this.p1.wins === this.p2.wins ? "draw" : this.p1.wins > this.p2.wins ? "p1" : "p2",
         scores: { p1: this.p1.wins, p2: this.p2.wins },
         notable: this.notable.slice(-6),
         sweat: Math.round(this.sweat),
@@ -268,6 +441,7 @@ export class Saber implements Mode {
       return;
     }
     this.round += 1;
+    this.elapsed = 0;
     const w1 = this.p1.wins;
     const w2 = this.p2.wins;
     this.p1 = Saber.fresh();
@@ -284,84 +458,58 @@ export class Saber implements Mode {
     const h = this.height;
     const now = performance.now();
     ctx.save();
-    ctx.fillStyle = "#14151c";
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#11151a";
+    ctx.fillRect(0, 0, w, 66);
     ctx.textAlign = "center";
     ctx.fillStyle = "#f4f4f0";
-    ctx.font = CanvasFonts.title(23);
-    ctx.fillText(`ROUND ${this.round}  ·  ${this.p1.wins}–${this.p2.wins}`, w / 2, 32);
-    ctx.font = CanvasFonts.label(18);
-    ctx.fillText("↗ Swing one wrist in a wide arc   ·   × Cross arms to guard", w / 2, 60, w - 30);
-    ctx.fillStyle = "#292b36";
-    ctx.fillRect(w / 2 - 1, 114, 2, h - 210);
-    const flash = now < this.flashUntil;
+    ctx.font = CanvasFonts.title(18);
+    ctx.fillText(`${this.solo ? "PRACTICE" : "ROUND"} ${this.round}/3   ·   ${this.p1.wins}–${this.p2.wins}`, w / 2, 24);
+    if (this.solo) {
+      ctx.fillStyle = "#80dfff";
+      ctx.font = CanvasFonts.label(13);
+      ctx.fillText(`${Math.ceil(Math.max(0, Saber.SOLO_ROUND_MS - this.elapsed) / 1000)}s`, w / 2, 48);
+    }
+    const guideTop = 78;
+    const guideHeight = h - guideTop - 15;
+    const width = (w - 24 - 3 * 8) / 4;
     (["p1", "p2"] as const).forEach((id, i) => {
       const f = this.fighter(id);
-      const half = w / 2;
-      const left = i * half;
-      const color = i ? "#d1fa62" : "#ff9866";
-      const cx = left + half / 2;
-      const guarding = this.guardActive[id];
-      const status = !f.wrists ? "STEP INTO FRAME" : now < f.stunnedUntil ? "! STUNNED" :
-        guarding ? "× GUARDING" : f.swinging ? "↗ SWINGING" : now < f.cooldownUntil ? "RECOVERING" : "READY";
-      ctx.fillStyle = color;
-      ctx.font = CanvasFonts.label(19);
-      ctx.fillText(`P${i + 1}  ·  ${status}`, cx, 104, half - 24);
-      if (f.wrists) {
-        const bodyX = cx - Math.max(-1, Math.min(1, f.lean)) * 25;
-        const bodyY = h * 0.54;
-        ctx.strokeStyle = "#545767";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(bodyX, bodyY - 22, 13, 0, Math.PI * 2);
-        ctx.moveTo(bodyX, bodyY - 8);
-        ctx.lineTo(bodyX, bodyY + 35);
-        ctx.stroke();
-        const cropMid = i === 0 ? 0.25 : 0.75;
-        const gripX = cx - Math.max(-0.25, Math.min(0.25, f.tip.x - cropMid)) * half * 1.4;
-        const gripY = h * (0.31 + Math.max(0, Math.min(1, f.tip.y)) * 0.36);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = f.swinging ? 8 : 4;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        if (guarding) {
-          ctx.moveTo(bodyX - 22, bodyY + 14);
-          ctx.lineTo(bodyX + 22, bodyY - 12);
-          ctx.moveTo(bodyX + 22, bodyY + 14);
-          ctx.lineTo(bodyX - 22, bodyY - 12);
-        } else {
-          ctx.moveTo(gripX, gripY);
-          ctx.lineTo(gripX + f.aim.x * 47, gripY + f.aim.y * 47);
-        }
-        ctx.stroke();
-      }
-      ctx.font = CanvasFonts.label(16);
+      const color = i ? "#c8ff91" : "#80dfff";
+      const target = this.solo && i === 1;
+      const tileX = 12 + i * (width + 8);
+      const meterWidth = Math.min(w * 0.33, 260);
+      const meterX = i ? w - 14 - meterWidth : 14;
+      ctx.textAlign = i ? "right" : "left";
+      ctx.font = CanvasFonts.label(13);
       ctx.fillStyle = "#f4f4f0";
-      ctx.fillText(`${Math.round(f.hp)} HP  ·  ${Math.round(f.stamina)} STAMINA`, cx, h - 61);
-      Saber.drawHp(ctx, left + 24, h - 46, half - 48, f.hp, color);
+      ctx.fillText(`${target ? "TARGET" : id.toUpperCase()} · ${Math.round(f.hp)} HP`, i ? w - 14 : 14, 22);
+      Saber.drawMeter(ctx, meterX, 31, meterWidth, 10, f.hp / SaberRules.startingHealth, color);
+      if (!target) Saber.drawMeter(ctx, meterX, 47, meterWidth, 4, f.stamina / SaberRules.staminaMax, "#e1aa66");
+      SaberArt.live(ctx, tileX, guideTop, width, guideHeight, f, i === 1, this.guardActive[id], target, this.solo, now);
     });
-    if (flash) {
-      ctx.fillStyle = "#272a36";
-      ctx.fillRect(w / 2 - 120, h - 119, 240, 38);
-      ctx.font = CanvasFonts.title(20);
-      ctx.fillStyle = "#f4f4f0";
-      ctx.fillText(this.flash, w / 2, h - 93, 224);
+    SaberArt.guide(ctx, 12 + 2 * (width + 8), guideTop, width, guideHeight, false, now);
+    SaberArt.guide(ctx, 12 + 3 * (width + 8), guideTop, width, guideHeight, true, now + 650);
+    if (now < this.flashUntil) {
+      ctx.fillStyle = "#11151a";
+      ctx.fillRect(w * 0.25 - 80, guideTop + 10, 160, 24);
+      DuelMotionArt.label(ctx, this.flash, w * 0.25, guideTop + 27, "#fff6ae");
     }
     ctx.restore();
   }
 
-  private static drawHp(
+  private static drawMeter(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     width: number,
-    hp: number,
+    height: number,
+    fraction: number,
     color: string,
   ): void {
-    ctx.strokeStyle = "#f4f4f0";
-    ctx.strokeRect(x, y, width, 14);
+    ctx.fillStyle = "#303a44";
+    ctx.fillRect(x, y, width, height);
     ctx.fillStyle = color;
-    ctx.fillRect(x, y, width * (hp / SaberRules.startingHealth), 14);
+    ctx.fillRect(x, y, width * Math.max(0, Math.min(1, fraction)), height);
   }
 
   isFinished(): boolean {
