@@ -190,6 +190,13 @@ interface MiniRunner {
 }
 
 const PLAYERS = ["p1", "p2"] as const;
+const KEYS_DECK: ReadonlyArray<{ key: KeyId; label: string }> = [
+  { key: "Left", label: "LEAN LEFT" },
+  { key: "Right", label: "LEAN RIGHT" },
+  { key: "Up", label: "JUMP" },
+  { key: "Down", label: "SQUAT" },
+  { key: "Action", label: "PUNCH" },
+];
 
 /** Gesture-mapped keys drive a tiny endless runner (1P or 2P). */
 export class Keys implements Mode {
@@ -200,6 +207,7 @@ export class Keys implements Mode {
   readonly split = { type: "hard" as const, marginPct: 0.05 };
 
   private rules!: RuleCard;
+  private solo = false;
   private hubs: Record<PlayerId, KeyGestureHub> = { p1: new KeyGestureHub(), p2: new KeyGestureHub() };
   private width = 0;
   private height = 0;
@@ -221,6 +229,7 @@ export class Keys implements Mode {
 
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
+    this.solo = ctx.solo === true;
     this.width = ctx.width;
     this.height = ctx.height;
     this.hubs = { p1: new KeyGestureHub(), p2: new KeyGestureHub() };
@@ -237,12 +246,17 @@ export class Keys implements Mode {
     this.rules = rules;
   }
 
+  private get activePlayers(): readonly PlayerId[] {
+    return this.solo ? ["p1"] : PLAYERS;
+  }
+
   update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[]): void {
     if (this.finished) return;
     this.elapsed += dtMs;
-    this.sweat += features.reduce((s, f) => s + f.energy, 0) * (this.rules.speedMultiplier || 1);
-    for (const id of PLAYERS) {
-      const f = features.find((feature) => feature.player === id && feature.limbDirections[8]);
+    for (const id of this.activePlayers) {
+      const sample = features.find((feature) => feature.player === id);
+      this.sweat += (sample?.energy ?? 0) * (this.rules.speedMultiplier || 1);
+      const f = sample?.limbDirections[8] ? sample : undefined;
       const r = this.runners[id];
       r.tracked = !!f;
       const keys = this.hubs[id].update(f, events, this.elapsed / 1000);
@@ -261,12 +275,16 @@ export class Keys implements Mode {
       r.score += dtMs / 500;
     }
 
-    if (Math.random() < 1 - Math.pow(1 - 0.015, dtMs / (1000 / 60))) {
-      this.pits.push({ x: Math.max(this.runners.p1.x, this.runners.p2.x) + 200, lane: Math.floor(Math.random() * 3) });
+    if ((!this.solo || (this.runners.p1.tracked && this.runners.p1.alive)) &&
+      Math.random() < 1 - Math.pow(1 - 0.015, dtMs / (1000 / 60))) {
+      this.pits.push({
+        x: Math.max(...this.activePlayers.map((id) => this.runners[id].x)) + 200,
+        lane: Math.floor(Math.random() * 3),
+      });
     }
-    this.pits = this.pits.filter((p) => PLAYERS.some((id) => this.runners[id].alive && p.x > this.runners[id].x - 100));
+    this.pits = this.pits.filter((p) => this.activePlayers.some((id) => this.runners[id].alive && p.x > this.runners[id].x - 100));
     for (const p of this.pits) {
-      for (const id of PLAYERS) {
+      for (const id of this.activePlayers) {
         const r = this.runners[id];
         if (!r.alive) continue;
         if (Math.abs(p.x - r.x) < 40 && p.lane === r.lane) {
@@ -278,12 +296,10 @@ export class Keys implements Mode {
 
     if (this.elapsed >= this.durationMs) {
       this.finished = true;
-      const winner: PlayerId | "draw" =
-        this.runners.p1.score === this.runners.p2.score
-          ? "draw"
-          : this.runners.p1.score > this.runners.p2.score
-            ? "p1"
-            : "p2";
+      const { p1, p2 } = this.runners;
+      const winner: PlayerId | "draw" = this.solo
+        ? p1.score > 0 ? "p1" : "draw"
+        : p1.score === p2.score ? "draw" : p1.score > p2.score ? "p1" : "p2";
       this.result = {
         winner,
         scores: { p1: Math.round(this.runners.p1.score), p2: Math.round(this.runners.p2.score) },
@@ -294,74 +310,211 @@ export class Keys implements Mode {
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
-    const w = this.width;
-    const h = this.height;
-    const lanes = [h * 0.5, h * 0.68, h * 0.86];
-    const half = w / 2;
+    const w = 800;
+    const h = 360;
+    const lanes = [202, 262, 322];
+    const column = this.solo ? w : w / 2;
+    const remaining = Math.max(0, 1 - this.elapsed / this.durationMs);
+    const seconds = Math.ceil(Math.max(0, this.durationMs - this.elapsed) / 1000);
     ctx.save();
-    ctx.fillStyle = "#14151c";
+    ctx.scale(this.width / w, this.height / h);
+    ctx.fillStyle = "#11151f";
     ctx.fillRect(0, 0, w, h);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#f4f4f0";
-    ctx.font = CanvasFonts.title(20);
-    ctx.fillText(`LEAN TO DODGE PITS  ·  ${Math.max(0, Math.ceil((this.durationMs - this.elapsed) / 1000))}s`, w / 2, 29);
-    ctx.font = CanvasFonts.label(17);
-    ctx.fillText("Jump and punch for points", w / 2, 53);
-    const controls: [KeyId, string, string][] = [
-      ["Left", "←", "Lean"], ["Right", "→", "Lean"], ["Up", "↑", "Jump"],
-      ["Down", "↓", "Squat"], ["Action", "!", "Punch"],
-    ];
+    ctx.textAlign = "left";
+    ctx.font = CanvasFonts.title(17);
+    ctx.fillStyle = "#edf0f4";
+    ctx.fillText("GESTURE KEYS", 16, 28);
+    ctx.textAlign = "right";
+    ctx.fillText(`${seconds}s`, 783, 28);
+    ctx.fillStyle = "#263344";
+    ctx.fillRect(16, 37, 768, 4);
+    ctx.fillStyle = "#adbecf";
+    ctx.fillRect(16, 37, 768 * remaining, 4);
 
-    PLAYERS.forEach((id, i) => {
+    this.activePlayers.forEach((id, i) => {
       const r = this.runners[id];
-      const left = i * half;
+      const left = i * column;
       const color = i ? "#d1fa62" : "#ff9866";
+      const x0 = left + 13;
+      const x1 = left + column - 13;
+      const jump = r.alive && r.tracked && this.elapsed < r.jumpUntil;
+      const punch = r.alive && r.tracked && this.elapsed < r.punchUntil;
+      const squat = r.alive && r.tracked && r.keys.includes("Down");
       ctx.textAlign = "left";
       ctx.fillStyle = color;
-      ctx.font = CanvasFonts.label(18);
+      ctx.font = CanvasFonts.label(16);
       const status = !r.alive ? "  ·  OUT" : !r.tracked ? "  ·  STEP INTO FRAME" : "";
-      ctx.fillText(`P${i + 1}  ·  ${Math.round(r.score)} PTS${status}`, left + 14, 82, half - 28);
-      const slot = (half - 28) / controls.length;
+      ctx.fillText(`P${i + 1}  ·  ${Math.round(r.score)} PTS${status}`, x0, 61, column - 26);
+      const slot = (column - 26) / KEYS_DECK.length;
       ctx.textAlign = "center";
-      controls.forEach(([key, symbol, caption], k) => {
+      KEYS_DECK.forEach(({ key, label }, k) => {
         const active = r.alive && r.tracked && (r.keys.includes(key) ||
-          (key === "Up" && this.elapsed < r.jumpUntil) ||
-          (key === "Action" && this.elapsed < r.punchUntil));
-        const x = left + 14 + k * slot;
-        ctx.fillStyle = active ? color : "#282b38";
-        ctx.fillRect(x, 94, slot - 5, 46);
-        ctx.fillStyle = active ? "#14151c" : "#f4f4f0";
-        ctx.font = CanvasFonts.label(20);
-        ctx.fillText(symbol, x + (slot - 5) / 2, 114);
-        ctx.font = CanvasFonts.label(13);
-        ctx.fillText(caption, x + (slot - 5) / 2, 132, slot - 8);
+          (key === "Up" && jump) || (key === "Action" && punch));
+        const x = x0 + k * slot;
+        const middle = x + (slot - 4) / 2;
+        const y = active ? 73 : 70;
+        ctx.fillStyle = active ? color : "#232f3f";
+        ctx.fillRect(x, y, slot - 4, 72);
+        ctx.fillStyle = active ? "#22263a" : "#45586d";
+        ctx.fillRect(x, y + 69, slot - 4, 3);
+        const ink = active ? "#23243a" : "#dbe5ed";
+        const phase = active ? 1 : 0.77 + 0.23 * Math.sin(this.elapsed / 330 + k * 0.85);
+        Keys.drawGesture(ctx, middle - 13, y + 34, key, ink, phase);
+        Keys.drawKeyCap(ctx, middle + 14, y + 16, key, active, color);
+        ctx.fillStyle = ink;
+        ctx.font = CanvasFonts.label(11);
+        ctx.fillText(label, middle, y + 62, slot - 9);
       });
 
       ctx.save();
       ctx.beginPath();
-      ctx.rect(left + 12, 150, half - 24, h - 150);
+      ctx.rect(x0, 151, x1 - x0, 198);
       ctx.clip();
-      lanes.forEach((y) => {
-        ctx.fillStyle = "#272a36";
-        ctx.fillRect(left + 12, y - 13, half - 24, 34);
+      ctx.fillStyle = "#192432";
+      ctx.fillRect(x0, 151, x1 - x0, 198);
+      const rx = left + 67;
+      const scale = (x1 - rx - 11) / 220;
+      lanes.forEach((y, lane) => {
+        const selected = lane === r.lane && r.alive && r.tracked;
+        ctx.fillStyle = selected ? "#324453" : "#243245";
+        ctx.fillRect(x0, y - 24, x1 - x0, 42);
+        ctx.fillStyle = selected ? color : "#586b79";
+        ctx.fillRect(x0, y + 11, x1 - x0, 2);
+        for (let x = x0 - (r.x * scale) % 41; x < x1; x += 41) ctx.fillRect(x, y + 16, 10, 2);
+        ctx.fillStyle = selected ? color : "#718599";
+        ctx.font = CanvasFonts.label(11);
+        ctx.textAlign = "left";
+        ctx.fillText(["L", "C", "R"][lane]!, x0 + 8, y);
       });
-      const rx = left + 55;
-      const scale = (half - 82) / 220;
       for (const p of this.pits) {
         const x = rx + (p.x - r.x) * scale;
         const y = lanes[p.lane]!;
-        if (x + 40 * scale < left + 12 || x - 40 * scale > left + half - 12) continue;
-        ctx.fillStyle = "#f46d83";
-        ctx.fillRect(x - 40 * scale, y + 12, 80 * scale, 9);
+        if (x + 40 * scale < x0 || x - 40 * scale > x1) continue;
+        Keys.drawPit(ctx, x - 40 * scale, y + 11, 80 * scale);
       }
-      const rise = this.elapsed < r.jumpUntil ? 22 * Math.sin(Math.PI * (r.jumpUntil - this.elapsed) / 380) : 0;
-      const body = r.keys.includes("Down") ? 14 : 25;
-      const y = lanes[r.lane]! - rise;
-      ctx.fillStyle = r.alive ? color : "#696c78";
-      ctx.fillRect(rx - 12, y + 10 - body, 24, body);
-      if (this.elapsed < r.punchUntil) ctx.fillRect(rx + 12, y - 5, 12, 7);
+      const jumpPhase = jump ? 1 - (r.jumpUntil - this.elapsed) / 380 : 0;
+      const rise = 18 * Math.sin(Math.PI * jumpPhase);
+      const floor = lanes[r.lane]! + 11;
+      ctx.fillStyle = "#11151f";
+      ctx.beginPath();
+      ctx.ellipse(rx, floor + 1, 12 - rise / 4, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const action = !r.alive || squat ? "Down" : punch ? "Action" : jump ? "Up" :
+        r.keys.includes("Left") ? "Left" : r.keys.includes("Right") ? "Right" : null;
+      const stride = r.alive && r.tracked ? Math.sin(r.x / 8) : 0;
+      Keys.drawGesture(ctx, rx, floor - rise, action, r.alive && r.tracked ? color : "#8593a1", action ? 1 : stride, true);
+      if (jump || punch) {
+        const punchPhase = punch ? 1 - (r.punchUntil - this.elapsed) / 220 : 0;
+        ctx.textAlign = "left";
+        ctx.font = CanvasFonts.label(13);
+        ctx.fillStyle = color;
+        if (jump) ctx.fillText("+5", rx - 29, floor - 34 - 7 * jumpPhase);
+        if (punch) {
+          ctx.fillText("+8", rx + 21, floor - 26 - 12 * punchPhase);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(rx + 20, floor - rise - 19);
+          ctx.lineTo(rx + 27 + punchPhase * 9, floor - rise - 19);
+          ctx.moveTo(rx + 21, floor - rise - 14);
+          ctx.lineTo(rx + 24 + punchPhase * 8, floor - rise - 14);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     });
+    ctx.restore();
+  }
+
+  private static drawKeyCap(ctx: CanvasRenderingContext2D, x: number, y: number, key: KeyId, active: boolean, color: string): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = active ? "#253145" : "#101722";
+    ctx.beginPath();
+    ctx.roundRect(-10, -10, 20, 20, 4);
+    ctx.fill();
+    ctx.strokeStyle = active ? color : "#75879c";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = active ? color : "#dbe5ed";
+    ctx.fillRect(-6, 7, 12, 1);
+    if (key === "Action") {
+      ctx.fillRect(-1, -5, 2, 6);
+      ctx.fillRect(-1, 3, 2, 2);
+    } else {
+      ctx.rotate(({ Right: 0, Down: Math.PI / 2, Left: Math.PI, Up: -Math.PI / 2 })[key]);
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.lineWidth = 1.75;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(4, 0);
+      ctx.moveTo(0, -4);
+      ctx.lineTo(4, 0);
+      ctx.lineTo(0, 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Original articulated figures, shared by the input deck and the track avatar. */
+  private static drawGesture(ctx: CanvasRenderingContext2D, x: number, y: number, key: KeyId | null,
+    color: string, phase: number, runner = false): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(runner ? 1.15 : 1, runner ? 1.15 : 1);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = runner ? 3.5 : 2.5;
+    const lean = key === "Left" ? -7 * phase : key === "Right" ? 7 * phase : 0;
+    const squat = key === "Down";
+    const punch = key === "Action";
+    const jump = key === "Up";
+    const lift = !runner && jump ? -3 * phase : 0;
+    const hipY = (squat ? -5 - (1 - phase) * 5 : -11) + lift;
+    const neckX = lean + (squat ? 3 : runner ? 2 : 0);
+    const neckY = hipY - (squat ? 6 : 9);
+    ctx.beginPath();
+    ctx.moveTo(0, hipY);
+    ctx.lineTo(neckX, neckY);
+    for (const side of [-1, 1]) {
+      const stride = runner && key === null ? side * phase : 0;
+      ctx.moveTo(0, hipY);
+      ctx.lineTo(side * (squat ? 7 : 4) + 4 * stride, hipY * 0.55);
+      ctx.lineTo(side * 6 + 5 * stride, (jump && side > 0 ? -4 : -1) + lift - Math.max(0, stride) * 4);
+      ctx.moveTo(neckX, neckY + 2);
+      const handX = punch && side > 0 ? 8 + 7 * phase : side * (jump ? 10 : 7);
+      ctx.lineTo(neckX + handX * 0.65 + side, neckY + (jump ? -4 : 6));
+      ctx.lineTo(neckX + handX, neckY + (jump ? -8 : punch ? 3 : 8));
+    }
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(neckX, neckY - 5, runner ? 4.5 : 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (runner) {
+      ctx.fillStyle = "#253145";
+      ctx.fillRect(neckX, neckY - 7, 4, 2);
+    }
+    ctx.restore();
+  }
+
+  private static drawPit(ctx: CanvasRenderingContext2D, x: number, y: number, width: number): void {
+    ctx.save();
+    ctx.fillStyle = "#101722";
+    ctx.fillRect(x, y - 3, width, 14);
+    ctx.strokeStyle = "#ff8c96";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 7);
+    ctx.lineTo(x + 5, y);
+    for (let n = 5; n < width - 5; n += 7) {
+      ctx.lineTo(x + Math.min(n + 3, width - 5), y + 4);
+      ctx.lineTo(x + Math.min(n + 7, width - 5), y);
+    }
+    ctx.lineTo(x + width, y - 7);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -381,7 +534,9 @@ export class Keys implements Mode {
   }
 
   getHud(): Record<string, string | number> {
-    return { p1: Math.round(this.runners.p1.score), p2: Math.round(this.runners.p2.score) };
+    const p1 = Math.round(this.runners.p1.score);
+    if (this.solo) return { p1, time: Math.max(0, this.durationMs - this.elapsed) };
+    return { p1, p2: Math.round(this.runners.p2.score) };
   }
 
   destroy(): void {}
