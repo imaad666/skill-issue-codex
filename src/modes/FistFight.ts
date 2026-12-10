@@ -33,7 +33,6 @@ export class FistFight implements Mode {
   readonly name = "Boxing";
   readonly blurb = "Punches, guard, dodges. Best of 3. Referee decides the hit.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "soft" as const, marginPct: 0.08 };
 
   private rules: RuleCard = null!;
