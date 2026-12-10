@@ -1,17 +1,22 @@
+# SKILL ISSUE
+
 <p align="center">
-  <img src="docs/codex-community-hackathon-kochi.png" alt="Codex Community Hackathon Kochi" width="320" />
+  <img src="docs/screenshots/loading.webp" alt="SKILL ISSUE title screen with the Insert Coin button" width="640" />
+  <br /><sub>01 · Insert coin</sub>
 </p>
 
 <p align="center">
-  <img src="docs/skill-issue-wordmark.png" alt="SKILL ISSUE" width="720" />
-</p>
-
-<p align="center">
-  note from Imaad - "a powerpacked catalogue to keep you moving, grooving, fuming and working on fine tuning that body of yours. I just hope you have a buddy to play with, because that's the only requirement."
+  <img src="docs/screenshots/player-setup.webp" alt="Two-player setup with camera previews and player profiles" width="640" />
+  <br /><sub>02 · Set up your players</sub>
 </p>
 
 <p align="center">
   <img src="docs/screenshots/dance-2.webp" alt="JUST DANCE in a two-player round, with a 3D dancer and both players' camera feeds" width="960" />
+  <br /><sub>03 · Play a round — JUST DANCE</sub>
+</p>
+
+<p align="center">
+  note from Imaad - "a powerpacked catalogue to keep you moving, grooving, fuming and working on fine tuning that body of yours. I just hope you have a buddy to play with, because that's the only requirement."
 </p>
 
 <p align="center">
@@ -42,14 +47,12 @@ A best-of-three boxing duel. Throw punches, guard against incoming hits, and lea
 
 **Body:** Upper body, including arms and torso.
 
-![Boxing duel with both fighters, health bars, and move cues](docs/screenshots/boxing-2.webp)
-
-<details>
-  <summary>More Boxing screenshots</summary>
-  <img src="docs/screenshots/boxing-1.webp" alt="Boxing round in progress" width="48%" />
-  <img src="docs/screenshots/boxing-3.webp" alt="Boxing round-end banner" width="48%" />
-  <img src="docs/screenshots/boxing-4.webp" alt="Boxing match results and Patch Notes" width="48%" />
-</details>
+<p>
+  <img src="docs/screenshots/boxing-1.webp" alt="Boxing round in progress" width="24%" />
+  <img src="docs/screenshots/boxing-2.webp" alt="Boxing duel with both fighters, health bars, and move cues" width="24%" />
+  <img src="docs/screenshots/boxing-3.webp" alt="Boxing round-end banner" width="24%" />
+  <img src="docs/screenshots/boxing-4.webp" alt="Boxing match results and Patch Notes" width="24%" />
+</p>
 
 ### <img src="src/assets/modes/rep-rival.svg" width="32" alt="" /> Reps — Rep Rival
 
@@ -57,12 +60,10 @@ Choose an exercise and race to complete repetitions. In solo, the lineup shows a
 
 **Body:** Full body, with movement from arms, torso, and legs.
 
-![Reps exercise lineup and live player tracking](docs/screenshots/reps-1.webp)
-
-<details>
-  <summary>See the rep race</summary>
-  <img src="docs/screenshots/reps-2.webp" alt="Rep race with a central exercise demo and both players' counters" width="100%" />
-</details>
+<p>
+  <img src="docs/screenshots/reps-1.webp" alt="Reps exercise lineup and live player tracking" width="24%" />
+  <img src="docs/screenshots/reps-2.webp" alt="Rep race with a central exercise demo and both players' counters" width="24%" />
+</p>
 
 ### <img src="src/assets/modes/just-dance.svg" width="32" alt="" /> JUST DANCE
 
@@ -70,13 +71,11 @@ Pick a routine during camera setup and follow the 3D dancer. Both players follow
 
 **Body:** Full body.
 
-![The animated JUST DANCE guide demonstrating a move mid-round](docs/screenshots/dance-1.webp)
-
-<details>
-  <summary>More JUST DANCE screenshots</summary>
-  <img src="docs/screenshots/dance-3.webp" alt="The 3D dance guide in another pose" width="48%" />
-  <img src="docs/screenshots/dance-4.webp" alt="JUST DANCE results with both players' scores" width="48%" />
-</details>
+<p>
+  <img src="docs/screenshots/dance-1.webp" alt="The animated JUST DANCE guide demonstrating a move mid-round" width="24%" />
+  <img src="docs/screenshots/dance-3.webp" alt="The 3D dance guide in another pose" width="24%" />
+  <img src="docs/screenshots/dance-4.webp" alt="JUST DANCE results with both players' scores" width="24%" />
+</p>
 
 ### <img src="src/assets/modes/rhythm.svg" width="32" alt="" /> Rhythm
 
@@ -84,14 +83,12 @@ Follow the beat lane, with one cue per second. Finish the move as it reaches you
 
 **Body:** Upper body, especially arms and torso.
 
-![Two Rhythm lanes with move prompts approaching the hit line](docs/screenshots/rhythm-2.webp)
-
-<details>
-  <summary>More Rhythm screenshots</summary>
-  <img src="docs/screenshots/rhythm-1.webp" alt="Rhythm's illustrated block, uppercut, and hook guide" width="48%" />
-  <img src="docs/screenshots/rhythm-3.webp" alt="Rhythm cues advancing on each player's lane" width="48%" />
-  <img src="docs/screenshots/rhythm-4.webp" alt="Rhythm match results and Patch Notes" width="48%" />
-</details>
+<p>
+  <img src="docs/screenshots/rhythm-1.webp" alt="Rhythm's illustrated block, uppercut, and hook guide" width="24%" />
+  <img src="docs/screenshots/rhythm-2.webp" alt="Two Rhythm lanes with move prompts approaching the hit line" width="24%" />
+  <img src="docs/screenshots/rhythm-3.webp" alt="Rhythm cues advancing on each player's lane" width="24%" />
+  <img src="docs/screenshots/rhythm-4.webp" alt="Rhythm match results and Patch Notes" width="24%" />
+</p>
 
 ### <img src="src/assets/modes/saber.svg" width="32" alt="" /> Saber
 
@@ -101,14 +98,12 @@ To use a phone as P1's saber, open `/?saber-marker=1` on the phone using the gam
 
 **Body:** Upper body, especially arms and torso.
 
-![Saber duel with both fighters on screen and separate health bars](docs/screenshots/saber-2.webp)
-
-<details>
-  <summary>More Saber screenshots</summary>
-  <img src="docs/screenshots/saber-1.webp" alt="Saber setup and illustrated controls" width="48%" />
-  <img src="docs/screenshots/saber-3.webp" alt="Saber fighters mid-duel" width="48%" />
-  <img src="docs/screenshots/saber-4.webp" alt="Saber match results and Patch Notes" width="48%" />
-</details>
+<p>
+  <img src="docs/screenshots/saber-1.webp" alt="Saber setup and illustrated controls" width="24%" />
+  <img src="docs/screenshots/saber-2.webp" alt="Saber duel with both fighters on screen and separate health bars" width="24%" />
+  <img src="docs/screenshots/saber-3.webp" alt="Saber fighters mid-duel" width="24%" />
+  <img src="docs/screenshots/saber-4.webp" alt="Saber match results and Patch Notes" width="24%" />
+</p>
 
 ### <img src="src/assets/modes/platformer.svg" width="32" alt="" /> Platformer
 
@@ -122,14 +117,12 @@ An asymmetric duel. Player 1 steers, jumps, and dodges through the course. Playe
 
 **Body:** Full body for the runner, with upper-body punches for the saboteur.
 
-![Runner's three-lane course during a two-player round](docs/screenshots/runner-2.webp)
-
-<details>
-  <summary>More Runner screenshots</summary>
-  <img src="docs/screenshots/runner-1.webp" alt="Runner setup and movement guide" width="48%" />
-  <img src="docs/screenshots/runner-3.webp" alt="Runner course with hazards and pickups" width="48%" />
-  <img src="docs/screenshots/runner-4.webp" alt="Runner course later in the round" width="48%" />
-</details>
+<p>
+  <img src="docs/screenshots/runner-1.webp" alt="Runner setup and movement guide" width="24%" />
+  <img src="docs/screenshots/runner-2.webp" alt="Runner's three-lane course during a two-player round" width="24%" />
+  <img src="docs/screenshots/runner-3.webp" alt="Runner course with hazards and pickups" width="24%" />
+  <img src="docs/screenshots/runner-4.webp" alt="Runner course later in the round" width="24%" />
+</p>
 
 ### <img src="src/assets/modes/freeze.svg" width="32" alt="" /> Freeze
 
@@ -137,12 +130,10 @@ Move naturally while the game learns your baseline, then hold still. The first p
 
 **Body:** Full body.
 
-![Freeze round getting ready with a movement meter for each player](docs/screenshots/freeze-2.webp)
-
-<details>
-  <summary>See the tracking lock</summary>
-  <img src="docs/screenshots/freeze-1.webp" alt="Freeze calibration with the movement meter and tracking lock" width="100%" />
-</details>
+<p>
+  <img src="docs/screenshots/freeze-1.webp" alt="Freeze calibration with the movement meter and tracking lock" width="24%" />
+  <img src="docs/screenshots/freeze-2.webp" alt="Freeze round getting ready with a movement meter for each player" width="24%" />
+</p>
 
 ### <img src="src/assets/modes/pose.svg" width="32" alt="" /> Pose
 
@@ -150,21 +141,22 @@ Copy the on-screen pose and hold it. Closer, steadier matches score more.
 
 **Body:** Full body.
 
-![Pose gameplay showing the central target and each player's live silhouette](docs/screenshots/pose-3.webp)
-
-<details>
-  <summary>More Pose screenshots</summary>
-  <img src="docs/screenshots/pose-1.webp" alt="Pose setup and preview library" width="48%" />
-  <img src="docs/screenshots/pose-2.webp" alt="Both players match a target with arms out" width="48%" />
-  <img src="docs/screenshots/pose-4.webp" alt="Both players match a low stance" width="48%" />
-  <img src="docs/screenshots/pose-5.webp" alt="Pose match results and Patch Notes" width="48%" />
-</details>
+<p>
+  <img src="docs/screenshots/pose-1.webp" alt="Pose setup and preview library" width="24%" />
+  <img src="docs/screenshots/pose-2.webp" alt="Both players match a target with arms out" width="24%" />
+  <img src="docs/screenshots/pose-3.webp" alt="Pose gameplay showing the central target and each player's live silhouette" width="24%" />
+  <br />
+  <img src="docs/screenshots/pose-4.webp" alt="Both players match a low stance" width="24%" />
+  <img src="docs/screenshots/pose-5.webp" alt="Pose match results and Patch Notes" width="24%" />
+</p>
 
 ## About
 
 SKILL ISSUE is a local webcam fitness arcade for two players. Compete or cooperate across 9 movement-based games. After a two-player round, Patch Notes can change the rules for the next one.
 
 ## Codex Community Hackathon
+
+<img src="docs/codex-community-hackathon-kochi.png" alt="Codex Community Hackathon Kochi" width="320" />
 
 Built for the **Codex Community Hackathon — Kochi Fitness Edition** at TinkerSpace Kochi.
 
@@ -178,8 +170,6 @@ npm run dev
 ```
 
 Open the localhost URL, choose a game, enable the camera, and allow webcam access. Stand back so the camera can see the movement the selected game needs. Video stays on this device.
-
-![Two-player setup with camera previews and player profiles](docs/screenshots/player-setup.webp)
 
 The game starts automatically after all active players stay in frame for five continuous seconds. The portrait previews follow each player. Turn on **Solo test** on the mode screen or open `/?solo=1` to track only P1 using the full camera frame for detection. Solo rounds leave Patch Notes unchanged. Webcam access requires localhost or HTTPS.
 
