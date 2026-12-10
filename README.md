@@ -12,19 +12,19 @@
 
 ## Game roster
 
-| Game | What you do | Body tracked |
-| --- | --- | --- |
-| **Boxing** | Punch, guard, and dodge in a best-of-three duel. | Upper body — arms and torso |
-| **Reps** | Race through exercises; the loser chooses the next move and takes a handicap. | Full body — arms, torso, and legs |
-| **JUST DANCE** | Follow the 3D dance guide through a recorded routine. | Full body — arms, torso, and legs |
-| **Rhythm** | Strike the prompted move as it reaches the hit line. | Upper body — arms and torso |
-| **Saber** | Swing to strike and cross your arms to guard in a knockout duel. | Upper body — arms and torso |
-| **Platformer** | Run in place, crouch under bars, and jump over blocks. | Legs and torso |
-| **Runner** | One player runs and dodges while the other punches to place hazards. | Full body — runner moves and saboteur punches |
-| **Spells** | Trace a shape with one hand, then pause to cast it. | Upper body — hands and arms |
-| **Freeze** | Move to calibrate, then stay still; the first to move loses. | Full body |
-| **Pose** | Match a ghost pose and hold it steady for points. | Full body — arms, torso, and legs |
-| **Keys** | Map body movements to keys and steer miniature runners. | Full body — lean, jump, squat, and punch |
+| Glyph | Game | What you do | Body tracked |
+| --- | --- | --- | --- |
+| <img src="src/assets/modes/fist-fight.svg" width="40" alt="" /> | **Boxing** | Punch, guard, and dodge in a best-of-three duel. | Upper body — arms and torso |
+| <img src="src/assets/modes/rep-rival.svg" width="40" alt="" /> | **Reps** | Race through exercises; the loser chooses the next move and takes a handicap. | Full body — arms, torso, and legs |
+| <img src="src/assets/modes/just-dance.svg" width="40" alt="" /> | **JUST DANCE** | Follow the 3D dance guide through a recorded routine. | Full body — arms, torso, and legs |
+| <img src="src/assets/modes/rhythm.svg" width="40" alt="" /> | **Rhythm** | Strike the prompted move as it reaches the hit line. | Upper body — arms and torso |
+| <img src="src/assets/modes/saber.svg" width="40" alt="" /> | **Saber** | Swing to strike and cross your arms to guard in a knockout duel. | Upper body — arms and torso |
+| <img src="src/assets/modes/platformer.svg" width="40" alt="" /> | **Platformer** | Run in place, crouch under bars, and jump over blocks. | Legs and torso |
+| <img src="src/assets/modes/runner.svg" width="40" alt="" /> | **Runner** | One player runs and dodges while the other punches to place hazards. | Full body — runner moves and saboteur punches |
+| <img src="src/assets/modes/spells.svg" width="40" alt="" /> | **Spells** | Trace a shape with one hand, then pause to cast it. | Upper body — hands and arms |
+| <img src="src/assets/modes/freeze.svg" width="40" alt="" /> | **Freeze** | Move to calibrate, then stay still; the first to move loses. | Full body |
+| <img src="src/assets/modes/pose.svg" width="40" alt="" /> | **Pose** | Match a ghost pose and hold it steady for points. | Full body — arms, torso, and legs |
+| <img src="src/assets/modes/keys.svg" width="40" alt="" /> | **Keys** | Map body movements to keys and steer miniature runners. | Full body — lean, jump, squat, and punch |
 
 *Body coverage describes the pose-tracking areas each mode reads; it is not a measure of workout intensity.*
 
