@@ -483,7 +483,6 @@ export class RepRival implements Mode {
   readonly name = "Reps";
   readonly blurb = "Rep race. Loser picks the next move — and wears it as a handicap.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "hard" as const, marginPct: 0.05 };
 
   private rules!: RuleCard;
