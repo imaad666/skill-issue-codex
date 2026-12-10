@@ -2,6 +2,7 @@ import type { PlayerFeatures } from "../pose/Features";
 import type { PlayerId } from "../pose/types";
 import type { RuleCard } from "../patch/RuleCard";
 import type { Mode, ModeContext, ModeResult } from "./Mode";
+import type { FigureRig } from "./MotionFigure";
 import { PoseTargetGuide } from "./PoseTargetGuide";
 
 export const MEASURED_MAX = 70;
@@ -22,22 +23,26 @@ export class Pose implements Mode {
   ];
   private width = 640;
   private height = 360;
+  private solo = false;
   private remaining = Pose.WINDOW_MS;
   private rounds = 0;
   private scores = { p1: 0, p2: 0 };
   private accumulated = { p1: 0, p2: 0 };
   private live: Partial<Record<PlayerId, number>> = {};
+  private rigs: Partial<Record<PlayerId, FigureRig>> = {};
   private notable: string[] = [];
   private sweat = 0;
 
   setup(ctx: ModeContext): void {
     this.width = ctx.width;
     this.height = ctx.height;
+    this.solo = ctx.solo ?? false;
     this.remaining = Pose.WINDOW_MS;
     this.rounds = 0;
     this.scores = { p1: 0, p2: 0 };
     this.accumulated = { p1: 0, p2: 0 };
     this.live = {};
+    this.rigs = {};
     this.notable = [];
     this.sweat = 0;
   }
@@ -54,7 +59,11 @@ export class Pose implements Mode {
     const measuredMs = Math.max(0, Math.min(this.remaining, holdDuration) - Math.max(0, this.remaining - dtMs));
     this.remaining -= dtMs;
     this.live = {};
-    for (const f of features) {
+    const players = this.solo ? ["p1"] as const : PoseTargetGuide.PLAYERS;
+    for (const player of players) {
+      const f = features.find((sample) => sample.player === player);
+      this.rigs[player] = f ? PoseTargetGuide.tracked(f, this.rigs[player], dtMs) : undefined;
+      if (!f) continue;
       this.sweat += f.energy;
       const { score, tracked } = PoseTargetGuide.match(this.target(), f);
       if (!tracked) continue;
@@ -68,7 +77,7 @@ export class Pose implements Mode {
       const p2 = earned("p2");
       this.scores.p1 += p1;
       this.scores.p2 += p2;
-      this.notable.push(`${this.target().label}: P1 +${p1}, P2 +${p2}`);
+      this.notable.push(`${this.target().label}: P1 +${p1}${this.solo ? "" : `, P2 +${p2}`}`);
       this.rounds += 1;
       this.remaining = Pose.WINDOW_MS;
       this.accumulated = { p1: 0, p2: 0 };
@@ -77,14 +86,13 @@ export class Pose implements Mode {
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
-    const meter = (p: PlayerId) => {
-      const value = this.live[p];
-      return { value: value ?? 0, text: value === undefined ? "STEP INTO FRAME" : `${Math.round(value * 100)}%  HOLD QUALITY` };
-    };
-    const phase = this.remaining > Pose.WINDOW_MS - Pose.SETUP_MS ? "GET SET" : "HOLD";
-    PoseTargetGuide.draw(ctx, this.width, this.height, phase,
-      `${Math.min(this.rounds + 1, Pose.MOVES.length)}/${Pose.MOVES.length}  ·  P1 ${this.scores.p1}  ·  P2 ${this.scores.p2}`,
-      this.target(), this.remaining / Pose.WINDOW_MS, { p1: meter("p1"), p2: meter("p2") });
+    const meter = (p: PlayerId) => ({ value: this.live[p] ?? 0, rig: this.rigs[p] });
+    const elapsed = Pose.WINDOW_MS - this.remaining;
+    const previous = this.isFinished() ? this.target() : Pose.MOVES[this.rounds - 1];
+    PoseTargetGuide.draw(ctx, this.width, this.height,
+      `${Math.min(this.rounds + 1, Pose.MOVES.length)}/${Pose.MOVES.length}  ·  P1 ${this.scores.p1}${this.solo ? "" : `  ·  P2 ${this.scores.p2}`}`,
+      this.target(), previous, elapsed, this.remaining / Pose.WINDOW_MS, { p1: meter("p1"), p2: meter("p2") },
+      this.solo, Math.max(0, elapsed - Pose.SETUP_MS) / (Pose.WINDOW_MS - Pose.SETUP_MS));
   }
 
   isFinished(): boolean { return this.rounds >= Pose.MOVES.length; }
@@ -96,7 +104,7 @@ export class Pose implements Mode {
   }
 
   getHud(): Record<string, string | number> {
-    return { target: this.target().label, p1: this.scores.p1, p2: this.scores.p2 };
+    return { p1: this.scores.p1, ...(this.solo ? {} : { p2: this.scores.p2 }) };
   }
 
   destroy(): void {}
