@@ -8,7 +8,6 @@ import { JustDance } from "./JustDance";
 import { Pose, MEASURED_MAX } from "./Pose";
 import { Rhythm, RhythmEngine } from "./Rhythm";
 import type { GameFeedback } from "./Mode";
-import { Spells } from "./Spells";
 import { Saber } from "./Saber";
 import { RepRival } from "./RepRival";
 import { ModeRegistry } from "./registry";
@@ -34,25 +33,6 @@ class PracticeSamples {
     };
   }
 
-  static line(spells: Spells, player: PlayerId, x: number): void {
-    const f = PracticeSamples.features(player);
-    for (let i = 0; i < 18; i++) {
-      spells.update(32, [{
-        ...f,
-        leftWrist: { x: x + Math.min(i, 7) * 0.04, y: 0.4 },
-        leftWristSpeed: i > 0 && i <= 7 ? 7 : 0,
-      }]);
-    }
-    spells.update(320, []);
-  }
-
-  static canvas(translations: Vec2[]): CanvasRenderingContext2D {
-    const noop = () => {};
-    return new Proxy({
-      translate: (x: number, y: number) => translations.push({ x, y }),
-      createRadialGradient: () => ({ addColorStop: noop }),
-    }, { get: (target, key) => Reflect.get(target, key) ?? noop }) as unknown as CanvasRenderingContext2D;
-  }
 }
 
 const loadDance = async (index: number): Promise<DanceRoutine> => {
@@ -170,62 +150,9 @@ test("Saber practice registers both bare-hand and phone-marker swings on the tar
   }
 });
 
-test("Spells keeps a slow stroke alive across a brief loss of the drawing wrist", () => {
-  const mode = new Spells();
-  mode.setup(PracticeSamples.ctx);
-  const f = PracticeSamples.features("p1");
-  for (let i = 0; i < 22; i++) {
-    mode.update(32, [{
-      ...f, arms: { ...f.arms, left: i === 4 || i === 5 ? null : f.arms.left },
-      leftWrist: { x: .2 + Math.min(i, 9) * .02, y: .4 },
-      leftWristSpeed: i > 0 && i <= 9 ? 1.15 : 0,
-    }]);
-  }
-  assert.equal(mode.getHud().p2hp, 85);
-  assert.match(String(mode.getHud().message), /BOLT/);
-});
-
-test("Spell practice accepts strokes in either half, ignores P2, and can beat the target", () => {
-  const spells = new Spells();
-  spells.setup(PracticeSamples.ctx);
-  PracticeSamples.line(spells, "p2", 0.6);
-  assert.deepEqual(spells.getResult().scores, { p1: 100, p2: 100 });
-  PracticeSamples.line(spells, "p1", 0.6);
-  assert.deepEqual(spells.getResult().scores, { p1: 100, p2: 85 });
-  for (let i = 0; i < 6; i++) PracticeSamples.line(spells, "p1", 0.1);
-  assert.equal(spells.isFinished(), true);
-  assert.equal(spells.getResult().winner, "p1");
-});
-
-test("Spell practice times out without awarding a win; duo has no practice timer", () => {
-  const spells = new Spells();
-  spells.setup(PracticeSamples.ctx);
-  spells.update(45_000, []);
-  assert.equal(spells.isFinished(), true);
-  assert.equal(spells.getResult().winner, "draw");
-  spells.setup({ ...PracticeSamples.ctx, solo: false });
-  spells.update(45_000, []);
-  assert.equal(spells.isFinished(), false);
-});
-
-test("Spell practice projects both hand positions across a single full-frame viewport", () => {
-  const spells = new Spells();
-  spells.setup(PracticeSamples.ctx);
-  const f = PracticeSamples.features("p1");
-  spells.update(16, [{
-    ...f, leftWrist: { x: 0.05, y: 0.4 }, rightWrist: { x: 0.95, y: 0.4 },
-  }]);
-  const translations: Vec2[] = [];
-  spells.draw(PracticeSamples.canvas(translations));
-  const wands = translations.filter(({ y }) => Math.abs(y - (112 + 0.4 * (360 - 176))) < 0.01);
-  assert.equal(wands.length, 2);
-  assert(Math.abs(wands[0]!.x + wands[1]!.x - 800) < 0.01);
-  assert(Math.abs(Math.abs(wands[0]!.x - wands[1]!.x) - 0.9 * (360 - 176) * 16 / 9) < 0.01);
-});
-
-test("all eleven practice modes finish from P1 tracking alone, without any P2 samples", async () => {
+test("all ten practice modes finish from P1 tracking alone, without any P2 samples", async () => {
   const modes = ModeRegistry.list().map((mode) => mode.id === "just-dance" ? new JustDance(loadDance) : mode);
-  assert.equal(modes.length, 11);
+  assert.deepEqual(modes.map((mode) => mode.id), ["boxing", "reps", "just-dance", "rhythm", "saber", "platformer", "runner", "freeze", "pose", "keys"]);
   for (const mode of modes) {
     mode.setup(PracticeSamples.ctx);
     if (mode instanceof JustDance) await mode.selectRoutine(1);
