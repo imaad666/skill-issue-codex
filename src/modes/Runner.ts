@@ -21,6 +21,136 @@ interface Obstacle {
   lane: Lane;
   x: number;
   warningUntil: number;
+  jumpable: boolean;
+}
+
+const PICKUPS = {
+  "guard-charge": { label: "GUARD CHARGE", effect: "Blocks one hit", duration: 8000 },
+  "time-slip": { label: "TIME SLIP", effect: "Slows the track", duration: 4000 },
+  "score-boost": { label: "SCORE BOOST", effect: "Doubles distance score", duration: 6000 },
+  "clear-wave": { label: "CLEAR WAVE", effect: "Clears hazards", duration: 0 },
+  "hazard-delay": { label: "HAZARD DELAY", effect: "Spaces out hazards", duration: 8000 },
+} as const;
+type PickupKind = keyof typeof PICKUPS;
+type Pickup = { kind: PickupKind; lane: Lane; x: number };
+type CourseCue = { at: number; lane: number; x: number; color: string; label?: string };
+
+/** Exact critically damped spring and parabolic jump from the source runner motion. */
+class RunnerSpring {
+  velocity = 0;
+
+  constructor(public value: number, public target: number, private omega: number) {}
+
+  step(dt: number): void {
+    const w = this.omega;
+    const x0 = this.value - this.target;
+    const v0 = this.velocity;
+    const e = Math.exp(-w * dt);
+    const c = v0 + w * x0;
+    this.value = this.target + (x0 + c * dt) * e;
+    this.velocity = (v0 - w * c * dt) * e;
+  }
+
+  static jumpHeight(p: number): number {
+    return p <= 0 || p >= 1 ? 0 : 4 * p * (1 - p);
+  }
+}
+
+/** Source pickup bag: shuffle full cycles, open with the two newer kinds, prevent boundary repeats. */
+class PickupBag {
+  private bag: PickupKind[] = [];
+  private first = true;
+  private last?: PickupKind;
+
+  next(): PickupKind {
+    if (!this.bag.length) {
+      this.bag = Object.keys(PICKUPS) as PickupKind[];
+      for (let i = this.bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.bag[i], this.bag[j]] = [this.bag[j]!, this.bag[i]!];
+      }
+      if (this.first) {
+        const opens = (kind: PickupKind) => kind === "clear-wave" || kind === "hazard-delay";
+        this.bag = [...this.bag.filter(opens), ...this.bag.filter((kind) => !opens(kind))];
+        this.first = false;
+      } else if (this.bag[0] === this.last) {
+        [this.bag[0], this.bag[1]] = [this.bag[1]!, this.bag[0]!];
+      }
+    }
+    this.last = this.bag.shift()!;
+    return this.last;
+  }
+}
+
+/** Canvas port of the layered procedural runner tile, rolling markings, and speed streaks. */
+class RunnerTrack {
+  private static readonly TILE = 256;
+  private static readonly PALETTES = [
+    [0x151724, 0x232d40],
+    [0x1a1726, 0x3a263a],
+    [0x291923, 0x472335],
+  ] as const;
+
+  private static mix(a: number, b: number, t: number): string {
+    const ch = (shift: number) =>
+      Math.round(((a >> shift) & 0xff) + (((b >> shift) & 0xff) - ((a >> shift) & 0xff)) * t);
+    return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
+  }
+
+  static draw(ctx: CanvasRenderingContext2D, w: number, h: number, distance: number, elapsed: number, speed: number): void {
+    const leg = Math.min(2, Math.floor(elapsed / 20000));
+    const a = RunnerTrack.PALETTES[Math.max(0, leg - 1)]!;
+    const b = RunnerTrack.PALETTES[leg]!;
+    const t = Math.min(1, (elapsed - leg * 20000) / 1100);
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, RunnerTrack.mix(a[0], b[0], t));
+    gradient.addColorStop(1, RunnerTrack.mix(a[1], b[1], t));
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+
+    const scale = Math.min(1, w / 625);
+    for (const lane of [0, 1, 2]) {
+      const x = RunnerTrack.laneX(w, lane);
+      for (const [halfWidth, color] of [[62, "#1b2030"], [55, "#2a334a"], [38, "#36425b"], [21, "#3f4c67"]] as const) {
+        ctx.fillStyle = color;
+        ctx.fillRect(x - halfWidth * scale, 0, halfWidth * scale * 2, h);
+      }
+      for (let y = distance % RunnerTrack.TILE - RunnerTrack.TILE; y < h; y += RunnerTrack.TILE) {
+        for (let k = 0; k < RunnerTrack.TILE; k += 8) {
+          ctx.fillStyle = "#62728f";
+          ctx.beginPath();
+          ctx.arc(x + Math.sin(k / RunnerTrack.TILE * Math.PI * 2) * 40 * scale, y + k, 2.4 * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        for (const [mark, dir] of [[64, -1], [192, 1]] as const) {
+          ctx.fillStyle = "#495b77";
+          ctx.beginPath();
+          ctx.ellipse(x + dir * 44 * scale, y + mark, 20 * scale, 7, dir * 0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#8294b2";
+          ctx.beginPath();
+          ctx.moveTo(x, y + mark + 10);
+          ctx.lineTo(x + dir * 59 * scale, y + mark - 3);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = "#a0adca";
+        ctx.strokeRect(x - 7 * scale, y + 120, 14 * scale, 14);
+        ctx.fillStyle = "#a0adca";
+        ctx.fillRect(x - scale, y + 117, 2 * scale, 20);
+        ctx.fillRect(x - 10 * scale, y + 126, 20 * scale, 2);
+      }
+    }
+    ctx.globalAlpha = Math.max(0, Math.min(1, (speed - 180) / 105)) * .22;
+    ctx.fillStyle = "#f4f4f0";
+    for (let i = 0; i < 14; i++) {
+      ctx.fillRect(w * (0.2 + (i * 193 % 607) / 1000), (i * 137 + distance * 1.7) % (h + 78) - 78, 2, 50);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  static laneX(width: number, lane: number): number {
+    return width * (.5 + (lane - 1) * .22);
+  }
 }
 
 export class Runner implements Mode {
@@ -31,20 +161,31 @@ export class Runner implements Mode {
   readonly split = { type: "hard" as const, marginPct: 0.05 };
 
   private rules!: RuleCard;
+  private solo = false;
   private stage: StageId = "Stage1";
   private width = 0;
   private height = 0;
-  private lane = 1;
-  private laneTarget = 1;
+  private lane = new RunnerSpring(1, 1, 24);
   private aimLane: Lane = 1;
-  private aimMarker = 1;
+  private aimMarker = new RunnerSpring(1, 1, 19);
   private tracked = { p1: false, p2: false };
   private jumpUntil = 0;
   private lastJumpMs = -Infinity;
   private hitUntil = 0;
   private runnerX = 0;
   private items = 0;
-  private nextItem = 360;
+  private pickup: Pickup | null = null;
+  private bag = new PickupBag();
+  private nextPickupAt = 0;
+  private powers = new Map<PickupKind, number>();
+  private images = new Map<PickupKind, HTMLImageElement>();
+  private nextCourseAt = 0;
+  private courseIndex = 0;
+  private runMs = 0;
+  private speed = 0;
+  private scoreDistance = 0;
+  private bonus = 0;
+  private cues: CourseCue[] = [];
   private casts = 0;
   private saboteurHits = 0;
   private obstacles: Obstacle[] = [];
@@ -54,25 +195,57 @@ export class Runner implements Mode {
   private notable: string[] = [];
   private sweat = 0;
   private readonly durationMs = 60000;
-  private lastPunchMs = 0;
+  private lastPunchMs = -Infinity;
+  private lastPunchTimestamp = -Infinity;
+  private static readonly JUMP_MS = 550;
+
+  static guideMarkup(): string {
+    return `<div style="display:flex;justify-content:center;gap:1rem;flex-wrap:wrap">${
+      (Object.keys(PICKUPS) as PickupKind[]).map((kind) =>
+        `<figure style="margin:0;text-align:center"><img width="44" height="44" src="${Runner.pickupUrl(kind)}" alt="" style="image-rendering:pixelated;display:block;margin:auto"><figcaption>${PICKUPS[kind].effect}</figcaption></figure>`,
+      ).join("")
+    }</div>`;
+  }
+
+  private static pickupUrl(kind: PickupKind): string {
+    return `${import.meta.env?.BASE_URL ?? "/"}guides/runner/${kind}.svg`;
+  }
 
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
+    this.solo = ctx.solo ?? false;
     this.width = ctx.width;
     this.height = ctx.height;
     this.stage = "Stage1";
-    this.lane = 1;
-    this.laneTarget = 1;
+    this.lane = new RunnerSpring(1, 1, 24);
     this.aimLane = 1;
-    this.aimMarker = 1;
+    this.aimMarker = new RunnerSpring(1, 1, 19);
     this.tracked = { p1: false, p2: false };
     this.jumpUntil = 0;
     this.lastJumpMs = -Infinity;
     this.lastPunchMs = -Infinity;
+    this.lastPunchTimestamp = -Infinity;
     this.hitUntil = 0;
     this.runnerX = 0;
     this.items = 0;
-    this.nextItem = 360;
+    this.pickup = null;
+    this.bag = new PickupBag();
+    this.nextPickupAt = 1800;
+    this.nextCourseAt = 2200;
+    this.courseIndex = 0;
+    this.runMs = 0;
+    this.speed = 0;
+    this.scoreDistance = 0;
+    this.bonus = 0;
+    this.cues = [];
+    this.powers.clear();
+    if (typeof Image !== "undefined") {
+      for (const kind of Object.keys(PICKUPS) as PickupKind[]) {
+        const img = new Image();
+        img.src = Runner.pickupUrl(kind);
+        this.images.set(kind, img);
+      }
+    }
     this.casts = 0;
     this.saboteurHits = 0;
     this.obstacles = [];
@@ -96,32 +269,70 @@ export class Runner implements Mode {
   private applyInputs(inputs: RunnerInputEvent[]): void {
     for (const ev of inputs) {
       if (ev.player === "runner") {
-        if (ev.action === "left") this.laneTarget = 0;
-        if (ev.action === "center") this.laneTarget = 1;
-        if (ev.action === "right") this.laneTarget = 2;
-        if (ev.action === "jump" && this.elapsed >= this.jumpUntil) this.jumpUntil = this.elapsed + 550;
+        if (ev.action === "left") this.lane.target = 0;
+        if (ev.action === "center") this.lane.target = 1;
+        if (ev.action === "right") this.lane.target = 2;
+        if (ev.action === "jump" && this.elapsed >= this.jumpUntil) this.jumpUntil = this.elapsed + Runner.JUMP_MS;
       } else if (ev.action === "aim") {
         this.aimLane = ev.lane;
       } else {
         // Lock the warning to the cast lane; subsequent aim moves don't steer it.
-        this.obstacles.push({ lane: this.aimLane, x: this.runnerX + 260, warningUntil: this.elapsed + 650 });
+        this.obstacles.push({ lane: this.aimLane, x: this.runnerX + 260, warningUntil: this.elapsed + 500, jumpable: this.casts % 3 !== 2 });
         this.casts++;
+      }
+    }
+  }
+
+  private active(kind: PickupKind): boolean {
+    return (this.powers.get(kind) ?? -Infinity) > this.runMs;
+  }
+
+  private collect(pickup: Pickup): void {
+    this.items++;
+    this.notable.push(PICKUPS[pickup.kind].label.toLowerCase());
+    this.cues.push({ at: this.elapsed, lane: pickup.lane, x: this.runnerX, color: "#d1fa62", label: PICKUPS[pickup.kind].label });
+    if (pickup.kind === "clear-wave") {
+      for (const o of this.obstacles) this.cues.push({ at: this.elapsed, lane: o.lane, x: o.x, color: "#ff9866" });
+      this.obstacles.length = 0;
+      return;
+    }
+    this.powers.set(pickup.kind, this.runMs + PICKUPS[pickup.kind].duration);
+    if (this.solo && pickup.kind === "hazard-delay") this.nextCourseAt += 900;
+  }
+
+  private spawnCourse(): void {
+    if (this.solo && this.runMs >= this.nextCourseAt) {
+      // Fixed course patterns are hazards, not P2 actions or simulated input.
+      const lanes = [1, 0, 1, 2, 0, 2] as const;
+      const lane = lanes[this.courseIndex % lanes.length]!;
+      this.obstacles.push({ lane, x: this.runnerX + 285, warningUntil: this.elapsed + 450, jumpable: this.courseIndex % 3 !== 2 });
+      this.courseIndex++;
+      this.nextCourseAt = this.runMs + (this.active("hazard-delay") ? 4200 : 3300);
+    }
+    if (!this.pickup && this.runMs >= this.nextPickupAt) {
+      const x = this.runnerX + 275;
+      const safe = ([0, 1, 2] as const).filter((lane) =>
+        !this.obstacles.some((o) => o.lane === lane && Math.abs(o.x - x) < 135),
+      );
+      this.nextPickupAt = this.runMs + (safe.length ? 5700 : 750);
+      if (safe.length) {
+        const lane = this.items === 0 && safe.includes(1) ? 1 : safe[Math.floor(Math.random() * safe.length)]!;
+        this.pickup = { kind: this.bag.next(), lane, x };
       }
     }
   }
 
   update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[], _poses: FramePoses | null): void {
     if (this.finished) return;
-    this.elapsed += dtMs;
-    this.sweat += features.reduce((s, f) => s + f.energy, 0) * (this.rules.speedMultiplier || 1);
-    if (this.elapsed > 20000 && this.stage === "Stage1") this.stage = "Stage2";
-    if (this.elapsed > 40000 && this.stage === "Stage2") this.stage = "Stage3";
-    const speed = 180 * this.stageSpeed();
-
     const inputs: RunnerInputEvent[] = [];
     const p1 = features.find((f) => f.player === "p1" && f.limbDirections[8]);
-    const p2 = features.find((f) => f.player === "p2" && f.limbDirections[8]);
+    const p2 = this.solo ? undefined : features.find((f) => f.player === "p2" && f.limbDirections[8]);
     this.tracked = { p1: !!p1, p2: !!p2 };
+    this.elapsed += dtMs;
+    if (p1) this.runMs += dtMs;
+    this.sweat += ((p1?.energy ?? 0) + (p2?.energy ?? 0)) * (this.rules.speedMultiplier || 1);
+    this.stage = this.elapsed >= 40000 ? "Stage3" : this.elapsed >= 20000 ? "Stage2" : "Stage1";
+    this.speed = p1 ? 180 * this.stageSpeed() * (this.active("time-slip") ? .6 : 1) : 0;
     // Pose coordinates are unmirrored; the player sees a mirrored camera.
     if (p1) {
       inputs.push({ player: "runner", action: p1.lean > 0.12 ? "left" : p1.lean < -0.12 ? "right" : "center" });
@@ -132,129 +343,212 @@ export class Runner implements Mode {
         this.lastJumpMs = e.timestampMs;
         inputs.push({ player: "runner", action: "jump" });
       }
-      if (p2 && e.player === "p2" && e.type === "punch" && this.elapsed - this.lastPunchMs >= 1150) {
-        this.lastPunchMs = this.elapsed;
-        inputs.push({ player: "saboteur", action: "fire" });
+      if (p2 && e.player === "p2" && e.type === "punch" && e.timestampMs > this.lastPunchTimestamp) {
+        this.lastPunchTimestamp = e.timestampMs;
+        if (this.cooldown() === 0) {
+          this.lastPunchMs = this.elapsed;
+          inputs.push({ player: "saboteur", action: "fire" });
+        }
       }
     }
     this.applyInputs(inputs);
-    this.lane += (this.laneTarget - this.lane) * Math.min(1, dtMs / 120);
-    this.aimMarker += (this.aimLane - this.aimMarker) * Math.min(1, dtMs / 180);
+    this.lane.step(dtMs / 1000);
+    this.aimMarker.target = this.aimLane;
+    this.aimMarker.step(dtMs / 1000);
 
-    const advance = p1 ? (speed * dtMs) / 1000 : 0;
+    const advance = this.speed * dtMs / 1000;
     this.runnerX += advance;
-    if (this.runnerX >= this.nextItem) {
-      if (Math.round(this.lane) === this.itemLane()) {
-        this.items++;
-        this.notable.push("item");
-      }
-      this.nextItem += 360;
+    this.scoreDistance += advance * (this.active("score-boost") ? 2 : 1);
+    const lane = Math.round(this.lane.value);
+    if (this.pickup && this.runnerX >= this.pickup.x) {
+      if (p1 && lane === this.pickup.lane) this.collect(this.pickup);
+      this.pickup = null;
     }
-
+    this.cues = this.cues.filter((cue) => this.elapsed - cue.at < (cue.label ? 850 : 350));
     this.obstacles = this.obstacles.filter((o) => {
       if (this.elapsed < o.warningUntil) {
         o.x += advance;
         return true;
       }
       if (o.x <= this.runnerX) {
-        if (p1 && o.lane === Math.round(this.lane) && this.elapsed >= this.jumpUntil) {
-          this.saboteurHits++;
-          this.hitUntil = this.elapsed + 450;
-          this.notable.push("runner hit");
+        if (p1 && o.lane === lane) {
+          if (o.jumpable && this.jumpHeight() >= .22) {
+            this.bonus += 30;
+            this.cues.push({ at: this.elapsed, lane, x: this.runnerX, color: "#d1fa62", label: "+30 CLEAN JUMP" });
+          } else if (this.active("guard-charge")) {
+            this.powers.delete("guard-charge");
+            this.cues.push({ at: this.elapsed, lane, x: this.runnerX, color: "#d1fa62", label: "BLOCKED" });
+          } else {
+            this.saboteurHits++;
+            this.hitUntil = this.elapsed + 450;
+            this.notable.push("runner hit");
+            this.cues.push({ at: this.elapsed, lane, x: this.runnerX, color: "#f46d83", label: "HIT" });
+          }
         }
         return false;
       }
       return true;
     });
+    if (p1) this.spawnCourse();
 
     if (this.elapsed >= this.durationMs) {
       this.finished = true;
-      const runScore = Math.round(this.runnerX / 10 + this.items * 50);
+      const runScore = this.runScore();
       this.result = {
-        winner: runScore > this.saboteurHits * 30 ? "p1" : "p2",
-        scores: { p1: runScore, p2: this.saboteurHits },
+        winner: this.solo ? (this.runnerX > 0 ? "p1" : "draw") : runScore > this.saboteurHits * 30 ? "p1" : "p2",
+        scores: { p1: runScore, p2: this.solo ? 0 : this.saboteurHits },
         notable: this.notable.slice(-6),
         sweat: Math.round(this.sweat),
       };
     }
   }
 
-  private itemLane(): number {
-    return Math.floor(this.nextItem / 360) % 3;
+  private runScore(): number {
+    return Math.max(0, Math.round(this.scoreDistance / 10 + this.items * 50 + this.bonus - (this.solo ? this.saboteurHits * 45 : 0)));
+  }
+
+  private cooldown(): number {
+    return Math.max(0, this.lastPunchMs + 1150 * (this.active("hazard-delay") ? 1.25 : 1) - this.elapsed);
+  }
+
+  private jumpHeight(): number {
+    return RunnerSpring.jumpHeight(1 - (this.jumpUntil - this.elapsed) / Runner.JUMP_MS);
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
     const w = this.width;
     const h = this.height;
     ctx.save();
-    ctx.fillStyle = "#14151c";
-    ctx.fillRect(0, 0, w, h);
+    RunnerTrack.draw(ctx, w, h, this.runnerX, this.elapsed, this.speed);
+    const baseline = h * .8;
+    const worldY = (x: number) => baseline - (x - this.runnerX) * (h * .72 / 350);
+    const laneX = (lane: number) => RunnerTrack.laneX(w, lane);
+    const runnerX = laneX(this.lane.value);
+    const runnerY = baseline - this.jumpHeight() * Math.min(55, h * .12);
+    if (this.tracked.p2) {
+      const x = laneX(this.aimMarker.value);
+      ctx.strokeStyle = "#d1fa62";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, h * .33, 12, 0, Math.PI * 2);
+      ctx.moveTo(x - 18, h * .33);
+      ctx.lineTo(x + 18, h * .33);
+      ctx.moveTo(x, h * .33 - 18);
+      ctx.lineTo(x, h * .33 + 18);
+      ctx.stroke();
+    }
+
+    if (this.pickup) {
+      const x = laneX(this.pickup.lane);
+      const y = worldY(this.pickup.x) + Math.sin(this.elapsed / 220) * 3;
+      const image = this.images.get(this.pickup.kind);
+      ctx.fillStyle = "#1b2030";
+      ctx.beginPath();
+      ctx.arc(x, y, 23, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#d1fa62";
+      ctx.stroke();
+      if (image?.complete && image.naturalWidth) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(image, x - 16, y - 16, 32, 32);
+      }
+      Runner.label(ctx, PICKUPS[this.pickup.kind].label, x, y + 35, "#d1fa62");
+    }
+    for (const o of this.obstacles) {
+      const x = laneX(o.lane);
+      const y = worldY(o.x);
+      const warning = this.elapsed < o.warningUntil;
+      const color = o.jumpable ? "#a9b4df" : "#f46d83";
+      ctx.fillStyle = warning ? "#1b2030" : color;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      if (o.jumpable) {
+        ctx.fillRect(x - 24, y - 6, 48, 12);
+        ctx.strokeRect(x - 24, y - 6, 48, 12);
+        ctx.fillRect(x - 24, y - 7, 6, 18);
+        ctx.fillRect(x + 18, y - 7, 6, 18);
+      } else {
+        ctx.fillRect(x - 23, y - 14, 46, 28);
+        ctx.strokeRect(x - 23, y - 14, 46, 28);
+        ctx.strokeStyle = warning ? color : "#292137";
+        ctx.beginPath();
+        ctx.moveTo(x - 15, y - 8);
+        ctx.lineTo(x + 15, y + 8);
+        ctx.moveTo(x + 15, y - 8);
+        ctx.lineTo(x - 15, y + 8);
+        ctx.stroke();
+      }
+      Runner.label(ctx, o.jumpable ? "↑ JUMP" : "↔ DODGE", x, y + 28, color);
+    }
+
+    ctx.fillStyle = "#101522";
+    ctx.beginPath();
+    ctx.ellipse(runnerX, baseline + 7, 19, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = this.elapsed < this.hitUntil ? "#f46d83" : "#ff9866";
+    ctx.beginPath();
+    ctx.moveTo(runnerX, runnerY - 20);
+    ctx.lineTo(runnerX + 17, runnerY + 11);
+    ctx.lineTo(runnerX, runnerY + 6);
+    ctx.lineTo(runnerX - 17, runnerY + 11);
+    ctx.closePath();
+    ctx.fill();
+    if (this.active("guard-charge")) {
+      ctx.strokeStyle = "#d1fa62";
+      ctx.beginPath();
+      ctx.arc(runnerX, runnerY, 24, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (const cue of this.cues) {
+      const x = laneX(cue.lane);
+      const y = cue.label ? baseline : worldY(cue.x);
+      const age = this.elapsed - cue.at;
+      if (age < 350) {
+        const k = age / 350;
+        ctx.globalAlpha = 1 - k;
+        ctx.strokeStyle = cue.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, 18 * (1 + 2 * k), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (cue.label) {
+        const k = age / 850;
+        ctx.globalAlpha = 1 - k;
+        Runner.label(ctx, cue.label, x, y - 42 - 38 * k, cue.color);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.fillStyle = "#14151cee";
+    ctx.fillRect(0, 0, w, 66);
     ctx.font = CanvasFonts.title(21);
     ctx.textAlign = "center";
     ctx.fillStyle = "#f4f4f0";
-    ctx.fillText(`STAGE ${this.stage.slice(-1)}  ·  ${Math.max(0, Math.ceil((this.durationMs - this.elapsed) / 1000))}s`, w / 2, 31);
+    ctx.fillText(`STAGE ${this.stage.slice(-1)}  ·  ${Math.max(0, Math.ceil((this.durationMs - this.elapsed) / 1000))}s`, w / 2, 23);
 
     ctx.font = CanvasFonts.label(18);
     ctx.fillStyle = "#ff9866";
-    ctx.fillText(this.tracked.p1 ? "P1 RUNNER  ·  ← LEAN →  /  ↑ JUMP" : "P1 RUNNER  ·  STEP INTO FRAME", w * 0.25, 61, w * 0.48);
+    const p1X = this.solo ? w / 2 : w * .25;
+    ctx.fillText(this.tracked.p1 ? "← LEAN →  /  ↑ JUMP" : "P1 · STEP INTO FRAME", p1X, 44, w * .48);
     ctx.fillStyle = "#d1fa62";
-    ctx.fillText(this.tracked.p2 ? "P2 SABOTEUR  ·  ← AIM →  /  PUNCH TO FIRE" : "P2 SABOTEUR  ·  STEP INTO FRAME", w * 0.75, 61, w * 0.48);
+    if (!this.solo) ctx.fillText(this.tracked.p2 ? "P2 · AIM / PUNCH TO FIRE" : "P2 · STEP INTO FRAME", w * .75, 44, w * .48);
     ctx.fillStyle = "#f4f4f0";
-    ctx.fillText(`${Math.round(this.runnerX / 10)} DISTANCE  ·  ${this.items} ITEMS`, w * 0.25, 84);
-    const cooldown = Math.max(0, this.lastPunchMs + 1150 - this.elapsed);
-    ctx.fillText(`${this.casts} CASTS · ${this.saboteurHits} HITS · ${cooldown ? "RECHARGING" : "READY"}`, w * 0.75, 84, w * 0.49);
-
-    const laneY = [h * 0.45, h * 0.64, h * 0.83];
-    const rx = w * 0.29;
-    const ry = laneY[0]! + (laneY[1]! - laneY[0]!) * this.lane;
-    const jump = this.elapsed < this.jumpUntil ? Math.sin(Math.PI * (this.jumpUntil - this.elapsed) / 550) * 26 : 0;
-    ctx.textAlign = "left";
-    for (const [index, y] of laneY.entries()) {
-      ctx.fillStyle = "#272a36";
-      ctx.fillRect(12, y - 22, w - 24, 44);
-      if (this.tracked.p2 && index === this.aimLane) {
-        ctx.fillStyle = "rgba(209, 250, 98, .18)";
-        ctx.fillRect(w * .54, y - 22, w * .46 - 12, 44);
-      }
-      ctx.fillStyle = index === this.laneTarget ? "#ff9866" : "#c1c3d0";
-      ctx.fillText(["← LEFT", "• CENTER", "RIGHT →"][index]!, 22, y + 6, w * 0.2);
-      if (this.tracked.p2 && index === this.aimLane) {
-        ctx.fillStyle = "#d1fa62";
-        ctx.textAlign = "right";
-        ctx.fillText("⊕ P2 AIM", w - 22, y + 6);
-        ctx.textAlign = "left";
-      }
-    }
-    if (this.tracked.p2) {
-      ctx.fillStyle = "#d1fa62";
-      ctx.fillRect(w - 34, laneY[0]! + (laneY[1]! - laneY[0]!) * this.aimMarker - 3, 12, 6);
-    }
-    ctx.fillStyle = this.elapsed < this.hitUntil ? "#f46d83" : "#ff9866";
-    ctx.fillRect(rx - 18, ry - 16 - jump, 36, 32);
-
-    const itemX = rx + (this.nextItem - this.runnerX) * (w * 0.52 / 400);
-    if (itemX < w - 16) {
-      ctx.fillStyle = "#ffe176";
-      ctx.fillRect(itemX - 7, laneY[this.itemLane()]! - 7, 14, 14);
-    }
-    for (const o of this.obstacles) {
-      const ox = rx + (o.x - this.runnerX) * (w * 0.52 / 400);
-      if (ox < 0 || ox > w) continue;
-      ctx.fillStyle = "#f46d83";
-      ctx.beginPath();
-      ctx.moveTo(ox, laneY[o.lane]! - 16);
-      ctx.lineTo(ox + 16, laneY[o.lane]!);
-      ctx.lineTo(ox, laneY[o.lane]! + 16);
-      ctx.lineTo(ox - 16, laneY[o.lane]!);
-      ctx.closePath();
-      if (this.elapsed < o.warningUntil) {
-        ctx.strokeStyle = "#ffafad";
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        ctx.fillText("INCOMING", ox + 22, laneY[o.lane]! + 6, w - ox - 26);
-      } else ctx.fill();
-    }
+    ctx.fillText(`${this.runScore()} SCORE · ${this.items} PICKUPS${this.solo ? ` · ${this.saboteurHits} HITS` : ""}`, p1X, 62, w * .48);
+    if (!this.solo) ctx.fillText(`${this.casts} CASTS · ${this.saboteurHits} HITS · ${this.cooldown() ? "RECHARGING" : "READY"}`, w * .75, 62, w * .49);
+    const active = (Object.keys(PICKUPS) as PickupKind[]).filter((kind) => this.active(kind)).map((kind) => PICKUPS[kind].label);
+    if (active.length) Runner.label(ctx, active.join("  ·  "), w / 2, h - 28, "#d1fa62");
     ctx.restore();
+  }
+
+  private static label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string): void {
+    ctx.font = CanvasFonts.label(14);
+    ctx.textAlign = "center";
+    const width = ctx.measureText(text).width + 14;
+    ctx.fillStyle = "#1b2030";
+    ctx.fillRect(x - width / 2, y - 13, width, 18);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
   }
 
   isFinished(): boolean {
@@ -273,7 +567,8 @@ export class Runner implements Mode {
   }
 
   getHud(): Record<string, string | number> {
-    return { stage: this.stage, distance: Math.round(this.runnerX / 10), items: this.items, casts: this.casts, hits: this.saboteurHits };
+    const course = { stage: this.stage, distance: Math.round(this.runnerX / 10), items: this.items, hits: this.saboteurHits };
+    return this.solo ? course : { ...course, casts: this.casts };
   }
 
   destroy(): void {}
