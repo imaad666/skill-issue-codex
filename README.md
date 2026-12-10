@@ -1,6 +1,9 @@
-<p align="center">
-  <img src="docs/skill-issue-wordmark.png" alt="SKILL ISSUE" width="720" />
-</p>
+<table align="center">
+  <tr>
+    <td valign="middle"><img src="docs/skill-issue-wordmark.png" alt="SKILL ISSUE" width="720" /></td>
+    <td valign="middle"><img src="docs/codex-community-hackathon-kochi.png" alt="Codex Community Hackathon Kochi" width="720" /></td>
+  </tr>
+</table>
 
 <p align="center">
   A body-powered arcade with 11 webcam games, solo practice, and patch notes that change the next round.
