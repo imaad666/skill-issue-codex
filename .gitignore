@@ -4,6 +4,7 @@ dist/
 
 # Local machine files
 .DS_Store
+.vercel/
 
 # Local secrets
 .env

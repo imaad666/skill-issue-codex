@@ -112,6 +112,12 @@ Open the localhost URL, choose a game, enable the camera, and allow webcam acces
 
 The game starts automatically after all active players stay in frame for five continuous seconds. Turn on **Solo test** on the mode screen or open `/?solo=1` to use the full camera frame and track only P1. Solo rounds leave Patch Notes unchanged. Webcam access requires localhost or HTTPS.
 
+## Deploy on Vercel
+
+Import the repository at [vercel.com/new](https://vercel.com/new), or run `npx vercel --prod` from the project root after signing in. The included configuration builds the Vite app into `dist`; no environment variables are required for webcam play or local Patch Notes.
+
+Vercel provides the HTTPS URL required for camera access. Live OpenAI patches are optional and require a separate HTTPS relay; the static deployment does not run the local relay in `server/`.
+
 ## Built with
 
 - Vite, TypeScript, and Canvas 2D
