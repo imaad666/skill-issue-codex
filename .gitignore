@@ -10,7 +10,6 @@ dist/
 .env.*
 !.env.example
 
-# Project notes and agent configuration kept out of commits
+# Local project notes and design tooling
 PLAN.md
-AGENTS.md
 .impeccable/
