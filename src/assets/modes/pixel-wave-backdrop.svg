@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="ground" x2="1" y2="1">
+      <stop stop-color="#11164f"/>
+      <stop offset=".55" stop-color="#20216c"/>
+      <stop offset="1" stop-color="#101713"/>
+    </linearGradient>
+    <linearGradient id="wave-a" x1="0" y1="0" x2="1" y2=".25">
+      <stop stop-color="#4f72e8"/>
+      <stop offset=".42" stop-color="#9a67ec"/>
+      <stop offset=".7" stop-color="#f16fa9"/>
+      <stop offset="1" stop-color="#f4df5a"/>
+    </linearGradient>
+    <linearGradient id="wave-b" x1=".1" y1="1" x2=".92" y2=".1">
+      <stop stop-color="#22a990"/>
+      <stop offset=".4" stop-color="#58d28b"/>
+      <stop offset=".75" stop-color="#b2f16a"/>
+      <stop offset="1" stop-color="#f4df5a"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0v32" fill="none" stroke="#8ce6e0" stroke-opacity=".12" stroke-width="1"/>
+      <path fill="#e6eeff" fill-opacity=".45" d="M4 5h3v3H4zm19 15h2v2h-2zM10 28h2v2h-2z"/>
+    </pattern>
+    <pattern id="pixel-dither" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path fill="#fff" fill-opacity=".72" d="M0 0h10v10H0zm14 4h5v5h-5zM5 15h7v7H5zm14 5h5v4h-5z"/>
+    </pattern>
+    <pattern id="pixel-sparks" width="80" height="64" patternUnits="userSpaceOnUse">
+      <path fill="#a6ec65" d="M8 9h8v8H8zm50 28h5v5h-5zM28 54h4v4h-4z"/>
+      <path fill="#f2f2cf" d="M42 12h4v4h-4zM70 55h6v6h-6z"/>
+      <path fill="#ff91bd" d="M72 12h5v5h-5zM16 38h4v4h-4z"/>
+    </pattern>
+    <mask id="dither-a">
+      <rect width="1200" height="700" fill="#000"/>
+      <path fill="#fff" d="M-80 210h96v-32h96v-48h112v-48h112v32h96v48h96v32h96v-32h96v-64h112v32h96v48h112v32h112v-16h112v288H-80z"/>
+    </mask>
+    <mask id="dither-b">
+      <rect width="1200" height="700" fill="#000"/>
+      <path fill="#fff" d="M-80 390h144v-48h96v-64h96v-32h112v32h96v48h96v48h112v-32h96v-80h112v-32h112v48h96v64h112v-16h112v260H-80z"/>
+    </mask>
+  </defs>
+  <path fill="url(#ground)" d="M0 0h1200v700H0z"/>
+  <path fill="url(#grid)" d="M0 0h1200v700H0z"/>
+  <path fill="#4845bc" fill-opacity=".55" d="M0 468h96v-48h96v-48h96v-48h96v-48h80v-48h80v-64h96v-48h128v48h80v48h80v48h80v48h96v48h96v48h96v248H0z"/>
+  <rect width="1200" height="700" fill="url(#wave-a)" mask="url(#dither-a)" opacity=".82"/>
+  <rect width="1200" height="700" fill="url(#pixel-dither)" mask="url(#dither-a)" opacity=".32"/>
+  <rect width="1200" height="700" fill="url(#wave-b)" mask="url(#dither-b)" opacity=".86"/>
+  <rect width="1200" height="700" fill="url(#pixel-dither)" mask="url(#dither-b)" opacity=".26"/>
+  <path fill="#101713" fill-opacity=".72" d="M112 268h24v-24h24v-24h48v24h24v24h24v48h-24v24h-24v24h-48v-24h-24v-24h-24zm800 112h24v-24h24v-24h48v24h24v24h24v48h-24v24h-24v24h-48v-24h-24v-24h-24z"/>
+  <path fill="#a6ec65" d="M160 244h48v24h24v24h-24v24h-48v-24h-24v-24h24zm800 112h48v24h24v24h-24v24h-48v-24h-24v-24h24z"/>
+  <path fill="#101713" d="M176 268h16v16h-16zm800 112h16v16h-16z"/>
+  <path fill="url(#pixel-sparks)" d="M0 0h1200v700H0z"/>
+  <path fill="#f4df5a" fill-opacity=".92" d="M320 112h24v-24h24v24h24v24h-24v24h-24v-24h-24zm512 464h24v-24h24v24h24v24h-24v24h-24v-24h-24z"/>
+  <path fill="#83f2d1" d="M40 548h16v-16h16v16h16v16H72v16H56v-16H40zm1048-424h16v-16h16v16h16v16h-16v16h-16v-16h-16z"/>
+  <path fill="#fff5a8" d="M552 64h8v8h-8zm64 536h6v6h-6zM1080 280h8v8h-8zM248 424h6v6h-6z"/>
+</svg>

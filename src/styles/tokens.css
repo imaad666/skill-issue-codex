@@ -1,0 +1,25 @@
+:root {
+  --brand-black: #101713;
+  --brand-ink: #58b958;
+  --brand-panel: #64c663;
+  --brand-edge: #18331d;
+  --brand-white: #f2f2cf;
+  --brand-muted: #244c2a;
+  --brand-orange: #f4df5a;
+  --brand-lime: #a6ec65;
+  --brand-red: #ff6a73;
+  --brand-amber: #f4df5a;
+  --brand-cyan: #27388c;
+
+  --p1: var(--brand-orange);
+  --p2: var(--brand-lime);
+
+  --font-display: "Bungee", "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "Space Grotesk", system-ui, sans-serif;
+
+  --outline: 1px;
+  --radius: 0;
+  --cabinet-pad: 0;
+  --scoreboard-h: 48px;
+}
