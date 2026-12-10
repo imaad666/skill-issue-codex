@@ -165,7 +165,6 @@ export class Rhythm implements Mode {
   readonly name = "Rhythm";
   readonly blurb = "Scroll the chart. Punch hooks and uppercuts, block on command.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "soft" as const, marginPct: 0.08 };
 
   private rules!: RuleCard;
