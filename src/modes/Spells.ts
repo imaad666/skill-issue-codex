@@ -137,7 +137,6 @@ export class Spells implements Mode {
   readonly name = "Spells";
   readonly blurb = "Draw gestures in the air. V blast, circle shield, line bolt, zigzag burn.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "soft" as const, marginPct: 0.1 };
 
   private rules!: RuleCard;
