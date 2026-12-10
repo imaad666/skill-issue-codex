@@ -43,6 +43,9 @@ export class PoseEngine {
   private gesturesEnabled = false;
   private cameraRequest = 0;
   private modelError: string | null = null;
+  private modelSolo: boolean | null = null;
+  private modelLoad = Promise.resolve();
+  private solo = false;
   private readonly features = new FeatureExtractor();
   private readonly events = new EventLayer();
   private readonly synthetic = new SyntheticFeed();
@@ -79,6 +82,10 @@ export class PoseEngine {
     this.split = split;
   }
 
+  setSolo(solo: boolean): void {
+    this.solo = solo;
+  }
+
   setGesturesEnabled(enabled: boolean): void {
     this.gesturesEnabled = enabled;
     this.lastGestureTime = -Infinity;
@@ -89,7 +96,10 @@ export class PoseEngine {
     this.syntheticStyle = style;
   }
 
-  async init(): Promise<void> {
+  private async init(solo: boolean): Promise<void> {
+    if (this.modelSolo === solo && this.poseP1) return;
+    this.closeModels();
+    this.modelError = null;
     try {
       const assets = `${import.meta.env.BASE_URL}models/`;
       const vision = await FilesetResolver.forVisionTasks(`${assets}wasm`);
@@ -100,14 +110,14 @@ export class PoseEngine {
           numPoses: 1,
         };
         this.poseP1 = await PoseLandmarker.createFromOptions(vision, poseOpts);
-        this.poseP2 = await PoseLandmarker.createFromOptions(vision, poseOpts);
+        if (!solo) this.poseP2 = await PoseLandmarker.createFromOptions(vision, poseOpts);
         const gestureOpts = {
           baseOptions: { modelAssetPath: `${assets}gesture_recognizer.task`, delegate },
           runningMode: "VIDEO" as const,
           numHands: 2,
         };
         this.gestureP1 = await GestureRecognizer.createFromOptions(vision, gestureOpts);
-        this.gestureP2 = await GestureRecognizer.createFromOptions(vision, gestureOpts);
+        if (!solo) this.gestureP2 = await GestureRecognizer.createFromOptions(vision, gestureOpts);
       };
       try {
         await createModels("GPU");
@@ -117,7 +127,8 @@ export class PoseEngine {
       }
 
       this.cropP1 = document.createElement("canvas");
-      this.cropP2 = document.createElement("canvas");
+      this.cropP2 = solo ? null : document.createElement("canvas");
+      this.modelSolo = solo;
       this.snapshot = { ...this.snapshot, ready: true, error: null };
     } catch (err) {
       this.closeModels();
@@ -133,8 +144,8 @@ export class PoseEngine {
 
   async startCamera(video: HTMLVideoElement): Promise<void> {
     this.stopCamera();
-    if (this.modelError) return;
     const request = this.cameraRequest;
+    const solo = this.solo;
     this.video = video;
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -152,6 +163,16 @@ export class PoseEngine {
       video.srcObject = stream;
       await video.play();
       if (request !== this.cameraRequest) return;
+      this.modelLoad = this.modelLoad.then(() => {
+        if (request !== this.cameraRequest) return;
+        return this.init(solo);
+      });
+      await this.modelLoad;
+      if (request !== this.cameraRequest) return;
+      if (this.modelError) {
+        this.stopCamera(this.modelError);
+        return;
+      }
       this.source = "camera";
       this.synthetic.setEnabled(false);
       this.snapshot = { ...this.snapshot, source: "camera", error: this.modelError };
@@ -221,6 +242,7 @@ export class PoseEngine {
     this.gestureP2?.close();
     this.poseP1 = this.poseP2 = null;
     this.gestureP1 = this.gestureP2 = null;
+    this.modelSolo = null;
   }
 
   stopCamera(error = this.modelError): void {
@@ -250,7 +272,8 @@ export class PoseEngine {
     const canCamera =
       this.source === "camera" &&
       this.poseP1 &&
-      this.poseP2 &&
+      this.modelSolo === this.solo &&
+      (this.solo || this.poseP2) &&
       this.video &&
       this.video.readyState >= 2;
 
@@ -267,8 +290,9 @@ export class PoseEngine {
       }
     } else if (this.source === "synthetic" && DebugGate.enabled()) {
       poses = this.synthetic.frame(this.syntheticStyle);
-      visible = { p1: true, p2: true };
-      framing = { p1: "detected", p2: "detected" };
+      if (this.solo) poses.players = poses.players.filter((p) => p.player === "p1");
+      visible = { p1: true, p2: !this.solo };
+      framing = { p1: "detected", p2: this.solo ? "missing" : "detected" };
       thumbsUp = { p1: false, p2: false };
     } else {
       poses = { timestampMs: now, players: [], source: "camera" };
@@ -320,8 +344,8 @@ export class PoseEngine {
     const readGestures = this.gesturesEnabled && timestampMs - this.lastGestureTime >= 80;
     if (readGestures) this.lastGestureTime = timestampMs;
 
-    for (const player of ["p1", "p2"] as PlayerId[]) {
-      const win = SplitLayout.cameraWindow(player, this.split);
+    for (const player of this.solo ? ["p1"] as const : ["p1", "p2"] as const) {
+      const win = this.solo ? SplitLayout.fullWindow() : SplitLayout.cameraWindow(player, this.split);
       const canvas = player === "p1" ? this.cropP1! : this.cropP2!;
       const landmarker = player === "p1" ? this.poseP1! : this.poseP2!;
       const gesturer = player === "p1" ? this.gestureP1 : this.gestureP2;
@@ -349,7 +373,7 @@ export class PoseEngine {
         const lh = remapped[PoseIndex.LEFT_HIP] ?? { x: 0.5, y: 0.5, z: 0 };
         const rh = remapped[PoseIndex.RIGHT_HIP] ?? { x: 0.5, y: 0.5, z: 0 };
         const hipX = (lh.x + rh.x) / 2;
-        const half = SplitLayout.displayWindow(player);
+        const half = SplitLayout.displayWindow(player, this.solo);
         const torso = [PoseIndex.LEFT_SHOULDER, PoseIndex.RIGHT_SHOULDER, PoseIndex.LEFT_HIP, PoseIndex.RIGHT_HIP];
         const inFrame = (index: number) => {
           const p = remapped[index];
@@ -368,7 +392,7 @@ export class PoseEngine {
       if (gesturer && visible[player] && readGestures) {
         try {
           const g = gesturer.recognizeForVideo(canvas, timestampMs);
-          thumbsUp[player] = PoseEngine.hasThumbUp(g, crop, SplitLayout.displayWindow(player));
+          thumbsUp[player] = PoseEngine.hasThumbUp(g, crop, SplitLayout.displayWindow(player, this.solo));
         } catch {
           // Gesture model can throw on empty frames; ignore.
         }

@@ -28,6 +28,7 @@ export interface ModeContext {
   height: number;
   rules: RuleCard;
   localSplit: boolean;
+  solo?: boolean;
   cameraAspect?: number;
 }
 

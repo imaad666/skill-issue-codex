@@ -18,12 +18,17 @@ export class SplitLayout {
     return SplitLayout.windowFor(player === "p1" ? "p2" : "p1", split);
   }
 
-  static displayWindow(player: PlayerId): CropWindow {
+  static fullWindow(): CropWindow {
+    return { x0: 0, x1: 1 };
+  }
+
+  static displayWindow(player: PlayerId, solo = false): CropWindow {
+    if (solo) return SplitLayout.fullWindow();
     return SplitLayout.cameraWindow(player, { type: "hard", marginPct: 0 });
   }
 
-  static project(player: PlayerId, vw: number, vh: number, w: number, h: number) {
-    const half = SplitLayout.displayWindow(player);
+  static project(player: PlayerId, vw: number, vh: number, w: number, h: number, solo = false) {
+    const half = SplitLayout.displayWindow(player, solo);
     const source = { x: half.x0 * vw, width: (half.x1 - half.x0) * vw };
     const scale = vw && vh ? Math.min(w / source.width, h / vh) : 0;
     const width = scale ? source.width * scale : w;
