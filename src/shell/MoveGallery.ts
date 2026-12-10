@@ -1,29 +1,52 @@
 import type { ModeId } from "../modes/Mode";
+import { Keys } from "../modes/Keys";
 import { Pose } from "../modes/Pose";
 import { PoseTargetGuide } from "../modes/PoseTargetGuide";
 import { ExerciseDemo, ExerciseMenu, RepRival } from "../modes/RepRival";
+import { Spells } from "../modes/Spells";
+
+type GalleryMode = "reps" | "pose" | "keys" | "spells";
+type Preview = { label: string; draw: (ctx: CanvasRenderingContext2D) => void };
 
 export class MoveGallery {
-  static supports(mode: ModeId | null): mode is "reps" | "pose" {
-    return mode === "reps" || mode === "pose";
+  private static readonly TITLES: Record<GalleryMode, string> = {
+    reps: "Exercise library", pose: "Pose library", keys: "Gesture library", spells: "Spell library",
+  };
+
+  static supports(mode: ModeId | null): mode is GalleryMode {
+    return mode !== null && Object.hasOwn(this.TITLES, mode);
   }
 
-  static markup(mode: "reps" | "pose", circuit = false): string {
-    const names = mode === "reps" ? ExerciseMenu.ALL.map(({ label }) => label) : Pose.MOVES.map(({ label }) => label);
+  private static previews(mode: GalleryMode): Preview[] {
+    switch (mode) {
+      case "reps":
+        return ExerciseMenu.ALL.map(({ id, label }) => ({
+          label, draw: (ctx) => ExerciseDemo.draw(ctx, id, 0, 0, ctx.canvas.width, ctx.canvas.height, true),
+        }));
+      case "pose":
+        return Pose.MOVES.map((target) => ({ label: target.label, draw: (ctx) => PoseTargetGuide.drawPreview(ctx, target) }));
+      case "keys":
+        return Keys.GESTURES.map(({ key, label }) => ({ label, draw: (ctx) => Keys.drawPreview(ctx, key) }));
+      case "spells":
+        return Spells.previewMoves().map(({ gesture, label }) => ({ label, draw: (ctx) => Spells.drawPreview(ctx, gesture) }));
+    }
+  }
+
+  static markup(mode: GalleryMode, circuit = false): string {
     return `
       <section class="move-gallery" data-move-gallery="${mode}" aria-label="Move previews">
         <header class="move-gallery__header">
-          <h3>${circuit ? "Circuit lineup" : mode === "reps" ? "Exercise library" : "Pose library"}</h3>
+          <h3>${circuit ? "Circuit lineup" : this.TITLES[mode]}</h3>
           <div class="move-gallery__nav">
             <button class="btn" data-move-prev data-no-dither type="button" aria-controls="move-gallery-track" aria-disabled="true" aria-label="Previous move">Prev</button>
             <button class="btn" data-move-next data-no-dither type="button" aria-controls="move-gallery-track" aria-label="Next move">Next</button>
           </div>
         </header>
         <ol class="move-gallery__track" id="move-gallery-track" tabindex="0" aria-label="Move visuals">
-          ${names.map((name) => `<li class="move-gallery__item"${mode === "reps" ? ` data-exercise="${name}"` : ""}>
+          ${this.previews(mode).map(({ label }) => `<li class="move-gallery__item"${mode === "reps" ? ` data-exercise="${label}"` : ""}>
             <figure>
               <canvas width="240" height="188" aria-hidden="true"></canvas>
-              <figcaption>${name}${circuit ? ` <small>${RepRival.SET_MS / 1000}s</small>` : ""}</figcaption>
+              <figcaption>${label}${circuit ? ` <small>${RepRival.SET_MS / 1000}s</small>` : ""}</figcaption>
             </figure>
           </li>`).join("")}
         </ol>
@@ -36,14 +59,10 @@ export class MoveGallery {
     const track = gallery.querySelector<HTMLOListElement>(".move-gallery__track")!;
     const prev = gallery.querySelector<HTMLButtonElement>("[data-move-prev]")!;
     const next = gallery.querySelector<HTMLButtonElement>("[data-move-next]")!;
+    const previews = this.previews(gallery.dataset.moveGallery as GalleryMode);
     track.querySelectorAll("canvas").forEach((canvas, i) => {
       const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      if (gallery.dataset.moveGallery === "reps") {
-        ExerciseDemo.draw(ctx, ExerciseMenu.ALL[i]!.id, 0, 0, canvas.width, canvas.height, true);
-      } else {
-        PoseTargetGuide.drawPreview(ctx, Pose.MOVES[i]!);
-      }
+      if (ctx) previews[i]?.draw(ctx);
     });
 
     const sync = () => {
