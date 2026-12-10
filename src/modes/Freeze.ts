@@ -85,7 +85,6 @@ export class Freeze implements Mode {
   readonly name = "Freeze";
   readonly blurb = "Calibrate, then hold still. Last to move loses.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "hard" as const, marginPct: 0.05 };
 
   private rules!: RuleCard;
