@@ -27,7 +27,6 @@ export class Runner implements Mode {
   readonly name = "Runner";
   readonly blurb = "P1 runs and dodges; P2 punches to place obstacles. 60s round.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "hard" as const, marginPct: 0.05 };
 
   private rules!: RuleCard;
