@@ -67,18 +67,20 @@ interface Avatar {
   lastJumpEvent: number;
 }
 
-/** Co-op side-scroller: clear the course together for 45 seconds. */
+/** Side-scroller: clear the course alone or together for 45 seconds. */
 export class Platformer implements Mode {
   readonly id = "platformer" as const;
   readonly name = "Platformer";
-  readonly blurb = "Run in place, crouch under bars, and jump blocks. Both players must survive.";
+  readonly blurb = "Run in place, crouch under bars, and jump over blocks.";
   readonly players = 2 as const;
   readonly split = { type: "hard" as const, marginPct: 0.05 };
   private static readonly durationMs = 45000;
   private static readonly startX = 120;
   private static readonly playerWidth = 28;
   private static readonly obstacleWidth = 40;
+  private static readonly hitCue = { bar: 55, block: 34 };
   private rules!: RuleCard;
+  private solo = false;
   private width = 0;
   private height = 0;
   private avatars = Platformer.freshAvatars();
@@ -100,6 +102,7 @@ export class Platformer implements Mode {
 
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
+    this.solo = ctx.solo === true;
     this.width = ctx.width;
     this.height = ctx.height;
     this.elapsed = 0;
@@ -128,18 +131,23 @@ export class Platformer implements Mode {
     return a.action === "crouch" && a.y === 0 ? 22 : 40;
   }
 
+  private get activePlayers(): readonly PlayerId[] {
+    return this.solo ? ["p1"] : PLAYERS;
+  }
+
   update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[]): void {
     if (this.result) return;
     const dt = Math.min(dtMs, Platformer.durationMs - this.elapsed);
     const sec = dt / 1000;
     this.elapsed += dt;
-    this.sweat += features.reduce((s, f) => s + f.energy, 0) * (this.rules.speedMultiplier || 1);
     this.obstacleX -= 140 * sec;
     const [bottom, top] = this.obstacleBounds();
 
-    for (const id of PLAYERS) {
+    for (const id of this.activePlayers) {
+      const sample = features.find((feature) => feature.player === id);
+      this.sweat += (sample?.energy ?? 0) * (this.rules.speedMultiplier || 1);
       const a = this.avatars[id];
-      const f = features.find((feature) => feature.player === id && feature.legs.left && feature.legs.right);
+      const f = sample?.legs.left && sample.legs.right ? sample : undefined;
       a.tracked = !!f;
       if (!a.alive) continue;
       const jump = events.find((e) => e.player === id && e.type === "jump" && e.timestampMs > a.lastJumpEvent);
@@ -165,9 +173,9 @@ export class Platformer implements Mode {
       }
     }
     if (this.obstacleX < -Platformer.obstacleWidth) this.spawnObstacle();
-    if (PLAYERS.every((id) => !this.avatars[id].alive) || this.elapsed >= Platformer.durationMs) {
+    if (this.activePlayers.every((id) => !this.avatars[id].alive) || this.elapsed >= Platformer.durationMs) {
       this.result = {
-        winner: PLAYERS.every((id) => this.avatars[id].alive) ? "coop" : "draw",
+        winner: this.activePlayers.every((id) => this.avatars[id].alive) ? (this.solo ? "p1" : "coop") : "draw",
         scores: { p1: Math.round(this.avatars.p1.distance), p2: Math.round(this.avatars.p2.distance) },
         notable: this.notable.slice(-6),
         sweat: Math.round(this.sweat),
@@ -176,47 +184,242 @@ export class Platformer implements Mode {
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
-    const w = this.width;
-    const h = this.height;
+    const w = 800;
+    const h = 360;
     const [bottom, top] = this.obstacleBounds();
-    const prompt = this.obstacle === "bar" ? "↓  CROUCH UNDER BAR" : "↑  JUMP OVER BLOCK";
+    const danger = "#ffcb71";
     ctx.save();
-    ctx.fillStyle = "#14151c";
+    ctx.scale(this.width / w, this.height / h);
+    ctx.fillStyle = "#11151f";
     ctx.fillRect(0, 0, w, h);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#f4f4f0";
-    ctx.font = CanvasFonts.title(23);
-    ctx.fillText(prompt, w / 2, 38);
-    ctx.font = CanvasFonts.label(18);
-    ctx.fillText(`Run in place to build distance  ·  ${this.secondsLeft()}s left`, w / 2, 65);
-
-    PLAYERS.forEach((id, i) => {
+    this.drawLesson(ctx);
+    this.activePlayers.forEach((id, i) => {
       const a = this.avatars[id];
       const color = i === 0 ? "#ff9866" : "#d1fa62";
-      const floor = h * (i === 0 ? 0.55 : 0.91);
-      const status = !a.alive ? "OUT" : !a.tracked ? "STEP INTO FRAME" :
-        a.y > 0 ? "↑ JUMPING" : a.action === "crouch" ? "↓ CROUCHING" : a.action === "run" ? "→ RUNNING" : "READY";
-      ctx.textAlign = "left";
-      ctx.font = CanvasFonts.label(18);
-      ctx.fillStyle = color;
-      ctx.fillText(`P${i + 1}  ·  ${a.distance.toFixed(1)} m  ·  ${status}`, 18, floor - 80);
-      ctx.fillStyle = "#3e4253";
-      ctx.fillRect(0, floor, w, 4);
-      ctx.fillStyle = a.alive ? color : "#696c78";
-      const height = Platformer.avatarHeight(a);
-      ctx.fillRect(a.x, floor - a.y - height, Platformer.playerWidth, height);
-      const ox = Math.min(w - Platformer.obstacleWidth, this.obstacleX);
+      const floor = this.solo ? 316 : 190 + i * 147;
+      const laneTop = i === 0 ? 82 : 224;
+      const status = !a.alive ? "OUT" : !a.tracked ? "STEP INTO FRAME" : a.y > 0 ? "JUMP" :
+        a.action === "crouch" ? "CROUCH" : a.action === "run" ? "RUN" : "READY";
       const clearance = this.obstacleX - a.x - Platformer.playerWidth;
-      const actNow = a.alive && (this.obstacle === "bar" ? clearance <= 55 : clearance <= 34) &&
-        this.obstacleX + Platformer.obstacleWidth > a.x;
-      ctx.fillStyle = actNow ? "#ffcf6a" : "#f4f4f0";
-      if (this.obstacleX < w) ctx.fillRect(ox, floor - top, Platformer.obstacleWidth, top - bottom);
-      if (actNow || this.obstacleX > w - Platformer.obstacleWidth) {
-        ctx.textAlign = "right";
-        ctx.fillText(actNow ? this.obstacle === "bar" ? "↓ DUCK NOW" : "↑ JUMP NOW" : "‹ INCOMING", w - 18, floor - 43);
+      const upcoming = a.alive && this.obstacleX + Platformer.obstacleWidth > a.x;
+      const actNow = upcoming && a.tracked && clearance <= Platformer.hitCue[this.obstacle];
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(12, laneTop, 776, floor + 18 - laneTop);
+      ctx.clip();
+      this.drawTrack(ctx, floor, laneTop, color);
+
+      const ox = Math.min(w - 53, this.obstacleX);
+      Platformer.drawHazard(ctx, ox, floor, this.obstacle, top, bottom,
+        actNow ? danger : "#acc1d1");
+      if (upcoming) {
+        const arrowY = Math.max(laneTop + 15, floor - top - 34);
+        ctx.strokeStyle = actNow ? danger : "#66798b";
+        ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        ctx.moveTo(ox + 20, floor - top - 5);
+        ctx.lineTo(ox + 20, arrowY + 9);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        Platformer.drawArrow(ctx, ox + 20, arrowY, this.obstacle === "bar" ? 1 : -1, actNow ? danger : "#acc1d1");
       }
+
+      ctx.fillStyle = "#141823";
+      ctx.beginPath();
+      ctx.ellipse(a.x + 14, floor + 2, Math.max(5, 16 - a.y / 9), 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const action = a.y > 0 ? "jump" : a.action === "jump" ? "idle" : a.action;
+      Platformer.drawRunner(ctx, a.x + 14, floor - a.y, a.alive && a.tracked ? color : "#8796a4",
+        a.alive ? action : "crouch", this.elapsed, 1);
+
+      ctx.textAlign = "left";
+      ctx.font = CanvasFonts.label(17);
+      ctx.fillStyle = color;
+      ctx.fillText(`P${i + 1}  ·  ${a.distance.toFixed(1)} m`, 27, laneTop + 24);
+      ctx.font = CanvasFonts.label(13);
+      ctx.fillStyle = "#d1dae3";
+      ctx.fillText(status, 27, laneTop + 42);
+
+      if (upcoming && a.tracked) {
+        const meter = Math.min(1, Math.max(0, 1 - (clearance - Platformer.hitCue[this.obstacle]) / 480));
+        ctx.fillStyle = "#27374a";
+        ctx.fillRect(584, laneTop + 17, 182, 7);
+        ctx.fillStyle = actNow ? danger : "#869eaf";
+        ctx.fillRect(584, laneTop + 17, 182 * meter, 7);
+        ctx.textAlign = "right";
+        ctx.fillText(actNow ? (this.obstacle === "bar" ? "CROUCH NOW" : "JUMP NOW") : "APPROACH", 766, laneTop + 42);
+      }
+      ctx.restore();
     });
     ctx.restore();
+  }
+
+  private drawLesson(ctx: CanvasRenderingContext2D): void {
+    const color = "#ffcb71";
+    const t = (this.elapsed % 1900) / 1900;
+    ctx.fillStyle = "#1c2836";
+    ctx.fillRect(12, 12, 252, 60);
+    ctx.fillRect(272, 12, 390, 60);
+    ctx.fillRect(670, 12, 118, 60);
+    ctx.textAlign = "left";
+    ctx.font = CanvasFonts.title(16);
+    ctx.fillStyle = "#ebf0f3";
+    ctx.fillText("RUN", 33, 37);
+    ctx.fillText(this.obstacle === "bar" ? "CROUCH" : "JUMP", 293, 37);
+    ctx.font = CanvasFonts.label(12);
+    ctx.fillStyle = "#acc1d1";
+    ctx.fillText("IN PLACE", 33, 55);
+    ctx.fillText(this.obstacle === "bar" ? "UNDER THE BAR" : "OVER THE BLOCK", 293, 55);
+
+    ctx.fillStyle = "#455668";
+    ctx.fillRect(112, 62, 134, 2);
+    ctx.fillRect(464, 62, 178, 2);
+    Platformer.drawRunner(ctx, 176, 62, "#ff9866", "run", this.elapsed, 1.12);
+    for (let i = 0; i < 5; i++) {
+      const x = 114 + ((i * 27 + 27 - (this.elapsed / 13) % 27) % 135);
+      ctx.fillRect(x, 66, 11, 2);
+    }
+
+    const bar = this.obstacle === "bar";
+    const x = 477 + 157 * t;
+    const sliding = bar && x > 531 && x < 608;
+    const rise = !bar && t > 0.12 && t < 0.98 ? 23 * Math.sin(Math.PI * (t - 0.12) / 0.86) : 0;
+    ctx.save();
+    ctx.translate(554, 62);
+    ctx.scale(0.66, 0.66);
+    Platformer.drawHazard(ctx, 0, 0, this.obstacle, bar ? 54 : 29, bar ? 27 : 0, color);
+    ctx.restore();
+    Platformer.drawRunner(ctx, x, 62 - rise, color,
+      sliding ? "crouch" : rise > 0 ? "jump" : "run", this.elapsed, 0.66);
+    ctx.fillStyle = "#ebf0f3";
+    ctx.textAlign = "center";
+    ctx.font = CanvasFonts.title(23);
+    ctx.fillText(`${this.secondsLeft()}s`, 729, 47);
+    ctx.fillStyle = "#455668";
+    ctx.fillRect(686, 58, 86, 3);
+    ctx.fillStyle = color;
+    ctx.fillRect(686, 58, 86 * (1 - this.elapsed / Platformer.durationMs), 3);
+  }
+
+  private drawTrack(ctx: CanvasRenderingContext2D, floor: number, top: number, color: string): void {
+    ctx.fillStyle = "#1a2533";
+    ctx.fillRect(12, top, 776, floor - top + 18);
+    const drift = this.elapsed * 0.022 % 77;
+    for (let i = -1; i < 11; i++) {
+      const x = 32 + i * 77 - drift;
+      const height = 19 + ((i + 1) % 4) * 14;
+      ctx.fillStyle = "#223143";
+      ctx.fillRect(x, floor - height, 58, height);
+      ctx.fillStyle = "#2a3b4c";
+      ctx.fillRect(x + 5, floor - height + 6, 42, 2);
+    }
+    ctx.fillStyle = "#354657";
+    ctx.fillRect(12, floor, 776, 17);
+    ctx.fillStyle = "#8399aa";
+    ctx.fillRect(12, floor, 776, 2);
+    ctx.fillStyle = color;
+    for (let x = 20 - this.elapsed * 0.14 % 44; x < 788; x += 44) ctx.fillRect(x, floor + 9, 12, 2);
+  }
+
+  private static drawRunner(ctx: CanvasRenderingContext2D, x: number, y: number, color: string,
+    action: Action, elapsed: number, scale: number): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    const stride = action === "run" ? Math.sin(elapsed / 73) : 0;
+    const crouch = action === "crouch";
+    const jump = action === "jump";
+    const hipY = crouch ? -9 : jump ? -18 : -16 - Math.abs(stride) * 2;
+    const shoulderX = crouch ? 4 : action === "idle" ? 0 : 3;
+    const shoulderY = crouch ? -14 : hipY - 13;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const side of [-1, 1]) {
+      const drive = side * stride;
+      const footX = crouch ? side * 8 : jump ? side * 6 : side * 3 + 8 * drive;
+      const footY = crouch ? -2 : jump ? -4 - (side + 1) * 1.5 : -2 - Math.max(0, drive) * 8;
+      ctx.strokeStyle = side === -1 ? "#7b8fa2" : color;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-2, hipY);
+      ctx.lineTo(crouch ? 6 : 2 + 7 * drive, hipY * 0.57);
+      ctx.lineTo(footX, footY);
+      ctx.stroke();
+      ctx.strokeStyle = side === -1 ? "#a7b9c8" : "#f1f4e9";
+      ctx.beginPath();
+      ctx.moveTo(footX - 1, footY);
+      ctx.lineTo(footX + 4, footY);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(-2, hipY);
+    ctx.lineTo(shoulderX, shoulderY);
+    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(shoulderX, shoulderY + 1);
+    ctx.lineTo(shoulderX - 4 - 6 * stride, shoulderY + 7);
+    ctx.lineTo(shoulderX + 2 - 7 * stride, shoulderY + (jump ? 1 : 5));
+    ctx.stroke();
+    const headX = shoulderX + 3;
+    const headY = shoulderY - (crouch ? 3 : 5);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(headX - 5, headY - 5, 11, 10, 3);
+    ctx.fill();
+    ctx.fillStyle = "#213046";
+    ctx.fillRect(headX, headY - 2, 7, 4);
+    ctx.fillStyle = "#f3f4ea";
+    ctx.fillRect(headX + 3, headY - 1, 2, 1);
+    ctx.restore();
+  }
+
+  private static drawHazard(ctx: CanvasRenderingContext2D, x: number, floor: number, type: Obstacle,
+    top: number, bottom: number, color: string): void {
+    const y = floor - top;
+    const height = top - bottom;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.roundRect(0, 0, Platformer.obstacleWidth, height, 3);
+    ctx.fillStyle = "#263344";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.clip();
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, Platformer.obstacleWidth, 6);
+    ctx.fillRect(0, height - 5, Platformer.obstacleWidth, 5);
+    if (type === "bar") {
+      ctx.lineWidth = 3;
+      for (let i = -1; i < 5; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 12, height);
+        ctx.lineTo(i * 12 + 21, 0);
+        ctx.stroke();
+      }
+    } else {
+      ctx.strokeRect(7, 10, 26, height - 18);
+      ctx.fillRect(11, 14, 3, 3);
+      ctx.fillRect(26, 14, 3, 3);
+    }
+    ctx.restore();
+  }
+
+  private static drawArrow(ctx: CanvasRenderingContext2D, x: number, y: number, direction: number, color: string): void {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 7 * direction);
+    ctx.lineTo(x, y + 6 * direction);
+    ctx.moveTo(x - 5, y + 1 * direction);
+    ctx.lineTo(x, y + 6 * direction);
+    ctx.lineTo(x + 5, y + 1 * direction);
+    ctx.stroke();
   }
 
   private secondsLeft(): number {
@@ -232,8 +435,10 @@ export class Platformer implements Mode {
   }
 
   getHud(): Record<string, string | number> {
+    const p1dist = `${this.avatars.p1.distance.toFixed(1)} m`;
+    if (this.solo) return { p1dist, time: `${this.secondsLeft()}s` };
     return {
-      p1dist: `${this.avatars.p1.distance.toFixed(1)} m`,
+      p1dist,
       p2dist: `${this.avatars.p2.distance.toFixed(1)} m`,
       time: `${this.secondsLeft()}s`,
     };
