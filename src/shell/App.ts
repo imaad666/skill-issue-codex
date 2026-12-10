@@ -1,4 +1,4 @@
-import { BRAND } from "../brand";
+import { BRAND, PLAYER_COLORS } from "../brand";
 import codexMark from "../assets/openai-blossom.svg?raw";
 import { Commentator } from "../commentator/Commentator";
 import { Mode } from "../modes/Mode";
@@ -21,6 +21,8 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { TitleScreen } from "./screens/TitleScreen";
 
 export class App {
+  private static readonly GUIDE_WIDTH = 800;
+  private static readonly GUIDE_HEIGHT = 360;
   private state: AppState = AppStateFactory.initial();
   private readonly pose = new PoseEngine();
   private readonly commentator = new Commentator();
@@ -28,6 +30,8 @@ export class App {
   private mode: Mode | null = null;
   private raf = 0;
   private lastFrame = 0;
+  private lastPoseSample = -1;
+  private lastHud = "";
   private playMounted = false;
   private canvas: HTMLCanvasElement | null = null;
   private canvasP1: HTMLCanvasElement | null = null;
@@ -44,23 +48,24 @@ export class App {
 
   async start(): Promise<void> {
     this.renderChrome();
+    this.screenEl().textContent = "Loading body tracking…";
     await this.pose.init();
     this.pose.start();
     if (this.bootstrapProof()) return;
     this.navigate("title");
   }
 
-  /** `?proof=1&mode=boxing` jumps straight into play with debug overlay for capture. */
+  /** Debug-only link to a selected game's setup. */
   private bootstrapProof(): boolean {
     try {
       const q = new URLSearchParams(window.location.search);
-      if (q.get("proof") !== "1") return false;
+      if (!DebugGate.enabled() || q.get("proof") !== "1") return false;
       const mode = q.get("mode");
       const ids = ModeRegistry.meta().map((m) => m.id);
       if (!mode || !ids.includes(mode as (typeof ids)[number])) return false;
       this.state.modeId = mode as AppState["modeId"];
       this.state.settings.debugOverlay = true;
-      this.navigate("play");
+      this.navigate("calibration");
       return true;
     } catch {
       return false;
@@ -92,7 +97,7 @@ export class App {
     if (el) el.textContent = text;
   }
 
-  private navigate(screen: AppState["screen"]): void {
+  private navigate(screen: AppState["screen"], video?: HTMLVideoElement): void {
     this.teardownPlay();
     this.screenDispose?.();
     this.screenDispose = null;
@@ -133,7 +138,7 @@ export class App {
           el,
           this.state,
           {
-            ready: () => this.navigate("play"),
+            ready: (video) => this.navigate("play", video),
             back: () => this.navigate("modes"),
           },
           this.pose,
@@ -143,7 +148,8 @@ export class App {
         break;
       }
       case "play":
-        void this.mountPlay();
+        if (video) this.mountPlay(video);
+        else this.navigate("calibration");
         break;
       case "results":
         ResultsScreen.render(el, this.state, {
@@ -171,13 +177,19 @@ export class App {
     this.navigate("title");
   }
 
-  private async mountPlay(): Promise<void> {
+  private mountPlay(video: HTMLVideoElement): void {
     const id = this.state.modeId ?? "boxing";
     const el = this.screenEl();
     const ui = PlayScreen.render(el, this.state);
+    video.id = ui.video.id;
+    ui.video.replaceWith(video);
+    ui.video = video;
+    if (video.srcObject && video.paused) void video.play().catch(() => this.pose.stopCamera("Camera playback paused. Return to setup to reconnect."));
     this.canvas = ui.canvas;
     this.playMounted = true;
     this.ending = false;
+    this.lastPoseSample = -1;
+    this.lastHud = "";
     this.commentator.setPersona(this.state.settings.persona);
     this.commentator.setVoice(this.state.settings.voice);
 
@@ -185,15 +197,12 @@ export class App {
     this.pose.setSplit(this.mode.split);
     this.canvasP1 = ui.canvasP1;
     this.canvasP2 = ui.canvasP2;
-    PlayScreen.setSolo(ui.arena, this.mode.players === 1);
-    this.fitCanvas(ui.canvas);
-    PlayPanels.fit(ui.canvasP1);
-    PlayPanels.fit(ui.canvasP2);
     this.mode.setup({
-      width: ui.canvas.width,
-      height: ui.canvas.height,
+      width: App.GUIDE_WIDTH,
+      height: App.GUIDE_HEIGHT,
       rules: this.state.rules,
       localSplit: true,
+      cameraAspect: video.videoHeight ? video.videoWidth / video.videoHeight : undefined,
     });
     this.mode.applyRules(this.state.rules);
 
@@ -202,20 +211,9 @@ export class App {
     else this.pose.setSyntheticStyle("mirroring");
 
     this.pose.resetSession();
-    if (this.state.settings.preferSynthetic && DebugGate.enabled()) {
-      this.pose.useSynthetic();
-    } else {
-      await this.pose.startCamera(ui.video);
-      const err = this.pose.getSnapshot().error;
-      if (err && this.pose.getSnapshot().source === "camera") {
-        ui.hud.insertAdjacentHTML(
-          "afterbegin",
-          `<div style="color:#f66;margin-bottom:8px">${err}</div>`,
-        );
-      }
-    }
 
     ui.quitBtn.addEventListener("click", () => void this.finishMatch(true));
+    ui.retry.addEventListener("click", () => this.navigate("calibration"));
     this.setMeta(`PLAY · ${this.mode.name}`);
     this.lastFrame = performance.now();
     const loop = (t: number) => {
@@ -229,9 +227,7 @@ export class App {
   }
 
   private fitCanvas(canvas: HTMLCanvasElement): void {
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = Math.max(640, Math.floor(rect.width * devicePixelRatio));
-    canvas.height = Math.max(360, Math.floor(rect.height * devicePixelRatio));
+    PlayPanels.fit(canvas);
   }
 
   private tickPlay(
@@ -240,61 +236,84 @@ export class App {
   ): void {
     if (!this.mode || !this.canvas || !this.canvasP1 || !this.canvasP2) return;
     const snap = this.pose.getSnapshot();
-    this.mode.update(dt, snap.features, snap.events, snap.poses);
-    this.commentator.observe(snap.events);
+    const sample = snap.poses?.timestampMs ?? -1;
+    const live = sample >= 0 && Math.abs(this.lastFrame - sample) < 300;
+    const events = live && sample !== this.lastPoseSample ? snap.events : [];
+    this.lastPoseSample = sample;
+    if (!this.ending && !snap.error) {
+      this.mode.update(dt, live ? snap.features : [], events, null);
+      this.commentator.observe(events);
+    }
+    ui.error.hidden = !snap.error;
+    ui.retry.hidden = !snap.error || this.ending;
+    if (ui.error.textContent !== snap.error) ui.error.textContent = snap.error ?? "";
 
     PlayPanels.fit(this.canvasP1);
     PlayPanels.fit(this.canvasP2);
     this.fitCanvas(this.canvas);
 
     const hud = this.mode.getHud();
-    const solo = this.mode.players === 1;
     PlayPanels.paint(
       this.canvasP1,
       ui.video,
       "p1",
       snap.poses,
-      snap.visible.p1 || snap.source !== "camera",
+      live && snap.visible.p1,
       this.state.profiles.p1.name || "P1",
       PlayScore.panelValue("p1", hud),
-      PlayScore.panelFill("p1", hud),
-      "#ff5a00",
+      PlayScore.panelFill("p1", hud, this.mode.id),
+      PLAYER_COLORS.p1,
       this.mode.id,
+      PlayPanels.status(live ? snap.framing.p1 : "missing"),
     );
-    if (!solo) {
-      PlayPanels.paint(
+    PlayPanels.paint(
         this.canvasP2,
         ui.video,
         "p2",
         snap.poses,
-        snap.visible.p2 || snap.source !== "camera",
+        live && snap.visible.p2,
         this.state.profiles.p2.name || "P2",
         PlayScore.panelValue("p2", hud),
-        PlayScore.panelFill("p2", hud),
-        "#c8ff00",
+        PlayScore.panelFill("p2", hud, this.mode.id),
+        PLAYER_COLORS.p2,
         this.mode.id,
+        PlayPanels.status(live ? snap.framing.p2 : "missing"),
       );
-    }
 
-    ui.scoreMain.textContent = PlayScore.mainLine(this.mode, hud);
-    ui.scoreMeta.textContent = PlayScore.metaLine(hud);
+    const score = PlayScore.mainLine(this.mode, hud);
+    if (ui.scoreMain.textContent !== score) ui.scoreMain.textContent = score;
+    const meta = PlayScore.metaLine(hud);
+    if (ui.scoreMeta.textContent !== meta) ui.scoreMeta.textContent = meta;
 
     const ctx = this.canvas.getContext("2d");
     if (ctx) {
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.save();
+      ctx.scale(this.canvas.width / App.GUIDE_WIDTH, this.canvas.height / App.GUIDE_HEIGHT);
       this.mode.draw(ctx);
-      if (this.state.settings.debugOverlay) {
-        DebugOverlay.draw(ctx, snap.poses, snap.features, this.pose.getRecentEvents(), true);
-      }
+      ctx.restore();
+    }
+    if (DebugGate.enabled() && this.state.settings.debugOverlay) {
+      ui.debug.hidden = false;
+      const detail = DebugOverlay.format(snap.source, snap.features, this.pose.getRecentEvents());
+      if (detail !== ui.debug.textContent) ui.debug.textContent = detail;
     }
 
-    ui.hud.innerHTML = Object.entries(hud)
-      .map(([k, v]) => `<div><span style="color:var(--brand-muted)">${k}</span> ${v}</div>`)
-      .join("");
+    const hudText = Object.entries(hud).map(([key, value]) =>
+      `${key}  ${key === "time" || key === "remaining" ? PlayScore.clock(value) : value}`,
+    ).join("\n");
+    if (hudText !== this.lastHud) {
+      ui.hud.textContent = hudText;
+      this.lastHud = hudText;
+    }
     ui.commentator.textContent = this.commentator.getLine();
 
     if (this.mode instanceof RepRival && this.mode.getAwaitingPick()) {
-      this.ensurePickUi(ui.hud, this.mode);
+      ui.pick.hidden = false;
+      this.ensurePickUi(ui.pick, this.mode);
+    } else if (!ui.pick.hidden) {
+      ui.pick.hidden = true;
+      ui.pick.replaceChildren();
     }
 
     if (this.mode.isFinished() && !this.ending) {
@@ -371,6 +390,7 @@ export class App {
   }
 
   private teardownPlay(): void {
+    if (this.playMounted) this.pose.stopCamera();
     this.playMounted = false;
     cancelAnimationFrame(this.raf);
     this.mode?.destroy();

@@ -13,9 +13,9 @@ export class ProfileSetupScreen {
           <div>
             <p class="profile-setup__eyebrow">LOCAL ARCADE / TWO PLAYERS</p>
             <h2 class="panel__title">PLAYER SETUP</h2>
-            <p class="profile-setup__intro">Set up Player 1 to continue. Player 2 is optional while testing.</p>
+            <p class="profile-setup__intro">Add names and selfies, or skip profiles. Both players will still lock in before the game.</p>
           </div>
-          <span class="profile-setup__required">P1 REQUIRED / P2 OPTIONAL</span>
+          <span class="profile-setup__required">OPTIONAL PROFILES</span>
         </header>
 
         <div class="profile-setup__grid">
@@ -28,7 +28,7 @@ export class ProfileSetupScreen {
               <video class="profile-camera__video" playsinline muted autoplay aria-label="Mirrored webcam preview"></video>
               <span class="profile-camera__crosshair" aria-hidden="true"></span>
             </div>
-            <p class="profile-camera__status" role="status">Turn on the camera to take Player 1’s selfie. Player 2 is optional.</p>
+            <p class="profile-camera__status" role="status">Enable the camera to take a profile selfie.</p>
             <button class="btn btn--ghost profile-camera__start" data-act="camera" type="button">ENABLE CAMERA</button>
           </section>
 
@@ -105,7 +105,7 @@ export class ProfileSetupScreen {
         await video.play();
         streamState.cameraReady = true;
         cameraButton.textContent = "CAMERA READY";
-        status.textContent = "Stand in front of the camera, then take Player 1’s selfie. Player 2 is optional.";
+        status.textContent = "Stand in front of the camera and take a selfie for each profile you want to add.";
       } catch (err) {
         const message = err instanceof Error ? err.message : "Camera could not be started.";
         streamState.stream?.getTracks().forEach((track) => track.stop());

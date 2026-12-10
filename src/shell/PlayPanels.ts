@@ -1,6 +1,7 @@
 import { FramePoses, PlayerId, PoseIndex } from "../pose/types";
 import { ModeId } from "../modes/Mode";
 import { TrackingProfile } from "../pose/TrackingProfile";
+import { SplitLayout } from "../pose/SplitConfig";
 import { CanvasFonts } from "./CanvasFonts";
 
 const BONES: Array<[number, number]> = [
@@ -22,8 +23,8 @@ const BONES: Array<[number, number]> = [
 export class PlayPanels {
   static fit(canvas: HTMLCanvasElement): void {
     const rect = canvas.getBoundingClientRect();
-    const w = Math.max(320, Math.floor(rect.width * devicePixelRatio));
-    const h = Math.max(240, Math.floor(rect.height * devicePixelRatio));
+    const w = Math.max(1, Math.round(rect.width * devicePixelRatio));
+    const h = Math.max(1, Math.round(rect.height * devicePixelRatio));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -40,7 +41,8 @@ export class PlayPanels {
     barValue: string,
     barFill: number | null,
     color: string,
-    modeId: ModeId,
+    modeId: ModeId | null,
+    status = visible ? "DETECTED" : "NOT DETECTED",
   ): void {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -50,23 +52,43 @@ export class PlayPanels {
     ctx.fillStyle = "#121212";
     ctx.fillRect(0, 0, w, h);
 
-    if (video.readyState >= 2 && video.videoWidth > 0) {
-      PlayPanels.drawHalf(ctx, video, player, w, h);
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const { source, x, y, width: viewW, height: viewH, mapX, mapY } = SplitLayout.project(player, vw, vh, w, h);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, viewW, viewH);
+    ctx.clip();
+    if (video.readyState >= 2 && vw && vh) {
+      ctx.save();
+      ctx.translate(x + viewW, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, source.x, 0, source.width, vh, 0, 0, viewW, viewH);
+      ctx.restore();
     }
 
     const pose = poses?.players.find((p) => p.player === player);
-    if (pose) PlayPanels.drawSkeleton(ctx, pose.landmarks, player, w, h, color, modeId);
+    if (pose) PlayPanels.drawSkeleton(ctx, pose.landmarks, mapX, mapY, color, modeId);
+    ctx.restore();
 
+    const px = devicePixelRatio;
+    ctx.fillStyle = "rgba(0,0,0,.8)";
+    ctx.fillRect(0, 0, w, 54 * px);
     ctx.fillStyle = color;
-    ctx.font = CanvasFonts.title(22 * devicePixelRatio);
-    ctx.fillText(label, 12 * devicePixelRatio, 30 * devicePixelRatio);
+    ctx.font = CanvasFonts.title(19 * px);
+    ctx.fillText(label, 10 * px, 24 * px, w - 20 * px);
 
-    ctx.fillStyle = "#f4f4f0";
-    ctx.font = CanvasFonts.label(11 * devicePixelRatio);
-    ctx.fillText(`POSE TRACK · ${TrackingProfile.forMode(modeId).label}`, 12 * devicePixelRatio, 49 * devicePixelRatio);
+    ctx.fillStyle = visible ? "#f4f4f0" : "#ffaba8";
+    ctx.font = CanvasFonts.label(12 * px);
+    ctx.fillText(status, 10 * px, 44 * px, w - 20 * px);
 
-    ctx.font = CanvasFonts.hud(14 * devicePixelRatio);
-    ctx.fillText(barValue, 12 * devicePixelRatio, h - 28 * devicePixelRatio);
+    if (barValue) {
+      ctx.fillStyle = "rgba(0,0,0,.8)";
+      ctx.fillRect(0, h - 42 * px, w, 42 * px);
+      ctx.fillStyle = "#f4f4f0";
+      ctx.font = CanvasFonts.hud(16 * px);
+      ctx.fillText(barValue, 10 * px, h - (barFill === null ? 14 : 22) * px, w - 20 * px);
+    }
 
     if (barFill !== null) {
       const bx = 12 * devicePixelRatio;
@@ -79,59 +101,29 @@ export class PlayPanels {
       ctx.fillRect(bx, by, bw * barFill, bh);
     }
 
-    if (!visible) {
-      ctx.fillStyle = "rgba(0,0,0,0.55)";
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = "#ff6666";
-      ctx.font = CanvasFonts.label(14 * devicePixelRatio);
-      ctx.fillText("Can't see you", 12 * devicePixelRatio, h / 2);
-    }
   }
 
-  private static drawHalf(
-    ctx: CanvasRenderingContext2D,
-    video: HTMLVideoElement,
-    player: PlayerId,
-    w: number,
-    h: number,
-  ): void {
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    const sx = player === "p1" ? 0 : vw / 2;
-    const sw = vw / 2;
-    // Mirror like the previous single-stage video.
-    ctx.save();
-    ctx.translate(w, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(video, sx, 0, sw, vh, 0, 0, w, h);
-    ctx.restore();
+  static status(framing: "detected" | "missing" | "step-back"): string {
+    return framing === "detected" ? "DETECTED"
+      : framing === "step-back" ? "STEP BACK INTO FRAME" : "NOT DETECTED";
   }
 
   private static drawSkeleton(
     ctx: CanvasRenderingContext2D,
     landmarks: FramePoses["players"][0]["landmarks"],
-    player: PlayerId,
-    w: number,
-    h: number,
+    mapX: (x: number) => number,
+    mapY: (y: number) => number,
     color: string,
-    modeId: ModeId,
+    modeId: ModeId | null,
   ): void {
-    const mapX = (x: number): number => {
-      // Landmarks are in full-frame space; map this player's half into the panel, then mirror.
-      const local = player === "p1" ? x / 0.5 : (x - 0.5) / 0.5;
-      const clamped = Math.max(0, Math.min(1, local));
-      return (1 - clamped) * w;
-    };
-    const mapY = (y: number): number => y * h;
-
-    const trackedJoints = TrackingProfile.forMode(modeId).joints;
+    const trackedJoints = modeId ? TrackingProfile.forMode(modeId).joints : null;
     ctx.save();
     for (const [a, b] of BONES) {
       const la = landmarks[a];
       const lb = landmarks[b];
       if (!la || !lb) continue;
       if ((la.visibility ?? 1) < 0.3 || (lb.visibility ?? 1) < 0.3) continue;
-      const active = trackedJoints.has(a) && trackedJoints.has(b);
+      const active = !trackedJoints || (trackedJoints.has(a) && trackedJoints.has(b));
       ctx.strokeStyle = color;
       ctx.globalAlpha = active ? 1 : 0.14;
       ctx.lineWidth = (active ? 4 : 2) * devicePixelRatio;
@@ -143,7 +135,7 @@ export class PlayPanels {
     for (let i = 0; i < landmarks.length; i += 1) {
       const lm = landmarks[i];
       if ((lm.visibility ?? 1) < 0.3) continue;
-      const active = trackedJoints.has(i);
+      const active = !trackedJoints || trackedJoints.has(i);
       ctx.fillStyle = color;
       ctx.globalAlpha = active ? 1 : 0.16;
       ctx.beginPath();

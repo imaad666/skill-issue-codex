@@ -14,14 +14,11 @@ export class SettingsScreen {
       <section class="screen">
         <h2 class="panel__title">SETTINGS</h2>
         <div class="panel grid-2">
-          <div class="field">
+          ${debugOk ? `<div class="field">
             <label><input type="checkbox" id="dbg" ${s.debugOverlay ? "checked" : ""}/> Debug overlay</label>
-          </div>
+          </div>` : ""}
           <div class="field">
             <label><input type="checkbox" id="voice" ${s.voice ? "checked" : ""}/> Commentator voice</label>
-          </div>
-          <div class="field">
-            <label><input type="checkbox" id="synth" ${s.preferSynthetic ? "checked" : ""} ${debugOk ? "" : "disabled"}/> Prefer synthetic poses ${debugOk ? "(?debug=1)" : "(needs ?debug=1)"}</label>
           </div>
           <div class="field">
             <label><input type="checkbox" id="live" ${s.livePatch ? "checked" : ""}/> Live OpenAI patches</label>
@@ -39,7 +36,7 @@ export class SettingsScreen {
             <input id="patch" value="${s.patchEndpoint}" />
           </div>
         </div>
-        <p class="privacy-note">API keys live only in the relay server env (<code>OPENAI_API_KEY</code>). Never commit keys. Webcam is required unless <code>?debug=1</code>.</p>
+        <p class="privacy-note">A webcam is required for local play.</p>
         <div class="cta-row" style="justify-content:flex-start">
           <button class="btn" data-act="save" type="button">Save</button>
           <button class="btn btn--ghost" data-act="back" type="button">Back</button>
@@ -48,9 +45,8 @@ export class SettingsScreen {
     `;
     root.querySelector('[data-act="save"]')?.addEventListener("click", () => {
       handlers.save({
-        debugOverlay: (root.querySelector("#dbg") as HTMLInputElement).checked,
+        debugOverlay: debugOk && Boolean(root.querySelector<HTMLInputElement>("#dbg")?.checked),
         voice: (root.querySelector("#voice") as HTMLInputElement).checked,
-        preferSynthetic: debugOk && (root.querySelector("#synth") as HTMLInputElement).checked,
         livePatch: (root.querySelector("#live") as HTMLInputElement).checked,
         persona: (root.querySelector("#persona") as HTMLSelectElement).value as Persona,
         patchEndpoint: (root.querySelector("#patch") as HTMLInputElement).value.trim(),

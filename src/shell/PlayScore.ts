@@ -1,4 +1,4 @@
-import { Mode } from "../modes/Mode";
+import { Mode, ModeId } from "../modes/Mode";
 
 /** Formats the centred play-screen score from mode HUD — no game logic. */
 export class PlayScore {
@@ -9,24 +9,26 @@ export class PlayScore {
     };
     const has = (...keys: string[]) => keys.every((k) => hud[k] !== undefined);
 
-    if (has("p1wins", "p2wins")) return `P1 ${hud.p1wins} : ${hud.p2wins} P2`;
-    if (has("p1hp", "p2hp")) return `P1 ${hud.p1hp} : ${hud.p2hp} P2`;
-    if (has("p1reps", "p2reps")) return `P1 ${hud.p1reps} : ${hud.p2reps} P2`;
-    if (has("p1dist", "p2dist")) return `P1 ${hud.p1dist} : ${hud.p2dist} P2`;
-    if (has("p1", "p2") && typeof hud.p1 === "number") return `P1 ${hud.p1} : ${hud.p2} P2`;
-    if (has("p1tell", "p2tell")) return `P1 ${hud.p1tell} : ${hud.p2tell} P2`;
-    if (has("distance", "hits")) return `RUN ${hud.distance}  ·  HIT ${hud.hits}`;
-    if (has("score") && mode.players === 2) return `TEAM ${hud.score}`;
-    if (has("score")) return `SCORE ${hud.score}`;
+    if (has("p1hp", "p2hp")) return `${hud.p1hp} : ${hud.p2hp}`;
+    if (has("p1wins", "p2wins")) return `${hud.p1wins} : ${hud.p2wins}`;
+    if (has("p1reps", "p2reps")) return `${hud.p1reps} : ${hud.p2reps}`;
+    if (has("p1dist", "p2dist")) return `${String(hud.p1dist).replace(/ m$/, "")} : ${String(hud.p2dist).replace(/ m$/, "")}`;
+    if (has("p1", "p2") && typeof hud.p1 === "number") return `${hud.p1} : ${hud.p2}`;
+    if (has("p1tell", "p2tell")) return `${hud.p1tell} : ${hud.p2tell}`;
+    if (has("distance", "hits")) return `${hud.distance} : ${hud.hits}`;
+    if (has("score")) return String(hud.score);
 
     const p1 = n("p1");
     const p2 = n("p2");
-    if (!Number.isNaN(p1) && !Number.isNaN(p2)) return `P1 ${p1} : ${p2} P2`;
+    if (!Number.isNaN(p1) && !Number.isNaN(p2)) return `${p1} : ${p2}`;
     return mode.name.toUpperCase();
   }
 
   static metaLine(hud: Record<string, string | number>): string {
     const bits: string[] = [];
+    if (hud.p1dist !== undefined) bits.push("METRES");
+    if (hud.distance !== undefined && hud.hits !== undefined) bits.push("RUN · CASTS");
+    if (hud.score !== undefined) bits.push("TEAM SCORE");
     if (hud.round !== undefined) bits.push(`R${hud.round}`);
     if (hud.exercise !== undefined) bits.push(String(hud.exercise));
     if (hud.pose !== undefined) bits.push(String(hud.pose));
@@ -37,15 +39,17 @@ export class PlayScore {
     if (hud.target !== undefined) bits.push(String(hud.target));
     if (hud.legal !== undefined) bits.push(String(hud.legal));
     if (hud.remaining !== undefined) {
-      const sec = Math.ceil(Number(hud.remaining) / 1000);
-      bits.push(`${sec}s`);
+      bits.push(PlayScore.clock(hud.remaining));
     }
     if (hud.time !== undefined) {
-      const sec = Math.ceil(Number(hud.time) / 1000);
-      bits.push(`${sec}s`);
+      bits.push(PlayScore.clock(hud.time));
     }
     if (hud.message !== undefined) bits.push(String(hud.message));
     return bits.join(" · ");
+  }
+
+  static clock(value: string | number): string {
+    return typeof value === "number" ? `${Math.max(0, Math.ceil(value / 1000))}s` : value;
   }
 
   static panelValue(player: "p1" | "p2", hud: Record<string, string | number>): string {
@@ -59,13 +63,9 @@ export class PlayScore {
     return "—";
   }
 
-  static panelFill(player: "p1" | "p2", hud: Record<string, string | number>): number | null {
+  static panelFill(player: "p1" | "p2", hud: Record<string, string | number>, mode: ModeId): number | null {
     const hp = hud[player === "p1" ? "p1hp" : "p2hp"];
-    if (typeof hp === "number") return Math.max(0, Math.min(1, hp / 200));
-    const reps = hud[player === "p1" ? "p1reps" : "p2reps"];
-    if (typeof reps === "number") return Math.max(0, Math.min(1, reps / 10));
-    const tell = hud[player === "p1" ? "p1tell" : "p2tell"];
-    if (typeof tell === "number") return Math.max(0, Math.min(1, tell));
+    if (typeof hp === "number") return Math.max(0, Math.min(1, hp / (mode === "boxing" ? 200 : 100)));
     return null;
   }
 }

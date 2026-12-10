@@ -24,8 +24,6 @@ export interface SettingsState {
   persona: Persona;
   patchEndpoint: string;
   livePatch: boolean;
-  /** Only honored when `?debug=1`. */
-  preferSynthetic: boolean;
 }
 
 export interface AppState {
@@ -60,7 +58,6 @@ export class AppStateFactory {
         persona: "english",
         patchEndpoint: "http://localhost:8787/patch",
         livePatch: false,
-        preferSynthetic: false,
       },
       rules: RuleCardFactory.defaults(),
       lastResult: null,

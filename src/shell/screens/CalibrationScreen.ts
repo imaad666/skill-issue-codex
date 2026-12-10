@@ -1,150 +1,158 @@
-import { BRAND } from "../../brand";
+import { PLAYER_COLORS } from "../../brand";
+import { ModeId } from "../../modes/Mode";
 import { ModeRegistry } from "../../modes/registry";
+import { DebugGate } from "../../pose/DebugGate";
 import { PoseEngine } from "../../pose/PoseEngine";
 import { ThumbLock } from "../../pose/ThumbLock";
 import { AppState } from "../AppState";
+import { PlayPanels } from "../PlayPanels";
+
+const HOW_TO: Record<ModeId, string> = {
+  boxing: "Punch from guard, cross your arms to block, and lean to dodge. Take the most rounds.",
+  reps: "Follow the exercise demo and finish each full rep. The player with fewer reps picks the next exercise.",
+  mirror: "Copy the ghost together. Hold the matching pose at the same time to earn team points.",
+  rhythm: "Do the move shown on your lane as it crosses the hit line. Aim for Perfect to build your combo.",
+  saber: "Swing your hands to attack and cross your arms to guard. Watch the blade and guard indicators.",
+  platformer: "Run in place to advance. Jump blocks and crouch under bars. Both players need to survive.",
+  runner: "P1: lean to switch lanes, jump obstacles. P2: lean to aim, then punch to place an obstacle.",
+  spells: "Trace a V, circle, line, or zigzag with one hand, then pause to cast. A circle shields.",
+  freeze: "Move naturally while the meters calibrate. When Freeze appears, hold still.",
+  pose: "Copy each ghost and hold it steady. The match meters show how close you are.",
+  keys: "Lean to steer, jump over obstacles, squat to duck, and punch to act. Watch the live key indicators.",
+};
 
 export class CalibrationScreen {
   static render(
     root: HTMLElement,
     state: AppState,
-    handlers: { ready: () => void; back: () => void },
+    handlers: { ready: (video: HTMLVideoElement) => void; back: () => void },
     pose: PoseEngine,
   ): { dispose: () => void } {
-    const mode = state.modeId ? ModeRegistry.create(state.modeId) : null;
-    const p2Required = state.profiles.p2.name.trim().length > 0 && state.profiles.p2.selfie !== null;
-    if (mode) pose.setSplit(mode.split);
+    const mode = ModeRegistry.create(state.modeId ?? "boxing");
+    pose.setSplit(mode.split);
+    pose.setGesturesEnabled(true);
 
     root.innerHTML = `
       <section class="screen screen--scene screen--calibration">
-        <h2 class="panel__title">CALIBRATION</h2>
-        <div class="panel">
-          <p>Stand 2–3m back. Full body in frame. P1 left half, P2 right half.</p>
-          <div class="cal-stage" style="position:relative;aspect-ratio:16/9;background:#111;border:2px solid #333;margin:12px 0">
-            <video id="cal-cam" playsinline muted style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video>
-            <canvas id="cal-overlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
-            <div id="cal-error" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,.85);color:#f66;padding:24px;font:14px monospace"></div>
-          </div>
-          <div class="split-hint profile-locks">
-            <span class="profile-lock"><img class="profile-avatar profile-avatar--small" data-avatar="p1" alt="" /><span id="lock-p1"></span></span>
-            <span class="profile-lock"><img class="profile-avatar profile-avatar--small" data-avatar="p2" alt="" /><span id="lock-p2"></span></span>
-          </div>
-          <p style="color:var(--brand-muted)">${p2Required ? 'Both players: hold a <strong>thumbs up</strong> until the lock fills. Then a countdown starts.' : 'Player 1: hold a <strong>thumbs up</strong> to start. Player 2 is optional while testing.'}</p>
-          <p class="privacy-note">${BRAND}: video stays on this device.</p>
-          <div class="cta-row" style="justify-content:flex-start;margin-top:16px">
+        <h2 class="panel__title">${mode.name}</h2>
+        <div class="panel cal-setup">
+          <section class="cal-guide" aria-label="How to play">
+            <strong>HOW TO PLAY</strong>
+            <p>${HOW_TO[mode.id]}</p>
+          </section>
+          <p>Stand back until your whole body fits. P1 takes the left screen, P2 the right. Hold a thumbs-up to lock in.</p>
+          <p id="cal-message" role="status">Enable your webcam and choose Allow in the browser prompt. Video stays on this device.</p>
+          <div class="cta-row cal-actions">
+            <button class="btn" data-act="camera" type="button">Enable camera</button>
             <button class="btn btn--ghost" data-act="back" type="button">Back</button>
-            <button class="btn" data-act="skip" type="button" style="display:none">Skip (debug)</button>
+            ${DebugGate.enabled() ? '<button class="btn" data-act="debug" type="button">Start debug feed</button>' : ""}
           </div>
-          <div id="countdown" style="display:none;font:700 48px monospace;text-align:center;margin-top:12px"></div>
+          <video id="cal-cam" class="play-cam" playsinline muted aria-hidden="true"></video>
+          <div class="cal-locks">
+            <div><label for="lock-p1">P1 READY</label><progress id="lock-p1" max="1" value="0"></progress><span id="status-p1" role="status" class="sr-only"></span></div>
+            <div><label for="lock-p2">P2 READY</label><progress id="lock-p2" max="1" value="0"></progress><span id="status-p2" role="status" class="sr-only"></span></div>
+          </div>
+          <div class="cal-stage">
+            <div class="play-panel play-panel--p1"><canvas id="cal-p1" aria-label="Player 1 camera"></canvas></div>
+            <div class="play-panel play-panel--p2"><canvas id="cal-p2" aria-label="Player 2 camera"></canvas></div>
+            <div id="countdown" class="cal-countdown" role="status" aria-live="assertive" hidden></div>
+          </div>
         </div>
       </section>
     `;
 
     const video = root.querySelector("#cal-cam") as HTMLVideoElement;
-    const overlay = root.querySelector("#cal-overlay") as HTMLCanvasElement;
-    const errEl = root.querySelector("#cal-error") as HTMLElement;
-    const lockP1 = root.querySelector("#lock-p1") as HTMLElement;
-    const lockP2 = root.querySelector("#lock-p2") as HTMLElement;
-    const avatarP1 = root.querySelector<HTMLImageElement>('[data-avatar="p1"]');
-    const avatarP2 = root.querySelector<HTMLImageElement>('[data-avatar="p2"]');
+    const message = root.querySelector("#cal-message") as HTMLElement;
+    const camera = root.querySelector('[data-act="camera"]') as HTMLButtonElement;
     const countdownEl = root.querySelector("#countdown") as HTMLElement;
-    const skipBtn = root.querySelector('[data-act="skip"]') as HTMLButtonElement;
+    const players = (["p1", "p2"] as const).map((id) => ({
+      id,
+      canvas: root.querySelector<HTMLCanvasElement>(`#cal-${id}`)!,
+      name: state.profiles[id].name || id.toUpperCase(),
+      lock: root.querySelector<HTMLProgressElement>(`#lock-${id}`)!,
+      status: root.querySelector<HTMLElement>(`#status-${id}`)!,
+    }));
 
     const thumb = new ThumbLock();
     let raf = 0;
-    let last = performance.now();
-    let starting = false;
+    let lastSample = -1;
+    let deadline = 0;
     let disposed = false;
-    const p1Name = state.profiles.p1.name || "P1";
-    const p2Name = state.profiles.p2.name || "P2";
-    if (avatarP1 && state.profiles.p1.selfie) avatarP1.src = state.profiles.p1.selfie;
-    if (avatarP2 && state.profiles.p2.selfie) avatarP2.src = state.profiles.p2.selfie;
-
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("debug") === "1") skipBtn.style.display = "";
-
-    void (async () => {
+    let handedOff = false;
+    let requesting = false;
+    let cameraOn = false;
+    const proceed = () => {
+      handedOff = true;
+      handlers.ready(video);
+    };
+    camera.addEventListener("click", async () => {
+      if (requesting) return;
+      requesting = true;
+      camera.disabled = true;
+      message.textContent = "Choose Allow in your browser’s camera prompt.";
       await pose.startCamera(video);
-      const snap = pose.getSnapshot();
-      if (snap.error && snap.source === "camera" && !snap.poses?.players.length) {
-        errEl.style.display = "block";
-        errEl.textContent = snap.error;
-      }
-    })();
-
-    const paintLocks = (p1: number, p2: number) => {
-      lockP1.textContent = p1 >= 1 ? `${p1Name} LOCK ■` : `${p1Name} LOCK ${"▓".repeat(Math.round(p1 * 4)).padEnd(4, "░")}`;
-      lockP2.textContent = p2Required
-        ? p2 >= 1 ? `${p2Name} LOCK ■` : `${p2Name} LOCK ${"▓".repeat(Math.round(p2 * 4)).padEnd(4, "░")}`
-        : "P2 OPTIONAL";
-    };
-
-    const drawOverlay = () => {
-      const rect = overlay.getBoundingClientRect();
-      overlay.width = Math.floor(rect.width * devicePixelRatio);
-      overlay.height = Math.floor(rect.height * devicePixelRatio);
-      const ctx = overlay.getContext("2d");
-      if (!ctx) return;
-      ctx.clearRect(0, 0, overlay.width, overlay.height);
-      const snap = pose.getSnapshot();
-      // Divider
-      ctx.strokeStyle = "#888";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(overlay.width / 2, 0);
-      ctx.lineTo(overlay.width / 2, overlay.height);
-      ctx.stroke();
-      // Visibility warnings
-      ctx.font = `${14 * devicePixelRatio}px monospace`;
-      if (!snap.visible.p1) {
-        ctx.fillStyle = "#f66";
-        ctx.fillText("Can't see you — step into LEFT half", 12 * devicePixelRatio, 28 * devicePixelRatio);
-      }
-      if (p2Required && !snap.visible.p2) {
-        ctx.fillStyle = "#f66";
-        ctx.fillText("Can't see you — step into RIGHT half", overlay.width / 2 + 12 * devicePixelRatio, 28 * devicePixelRatio);
-      }
-    };
-
-    const startCountdown = () => {
-      if (starting || disposed) return;
-      starting = true;
-      countdownEl.style.display = "block";
-      let n = 3;
-      countdownEl.textContent = String(n);
-      const tick = () => {
-        if (disposed) return;
-        n -= 1;
-        if (n <= 0) {
-          handlers.ready();
-          return;
-        }
-        countdownEl.textContent = String(n);
-        window.setTimeout(tick, 700);
-      };
-      window.setTimeout(tick, 700);
-    };
+      if (disposed) return;
+      requesting = false;
+      const error = pose.getSnapshot().error;
+      cameraOn = !error;
+      camera.hidden = cameraOn;
+      camera.disabled = false;
+      camera.textContent = "Retry camera";
+      message.textContent = error ?? "Camera on. Both players: hold a thumbs-up until your ready meter fills.";
+    });
 
     const loop = (t: number) => {
       if (disposed) return;
-      const dt = Math.min(50, t - last);
-      last = t;
       const snap = pose.getSnapshot();
-      const stateLock = thumb.update(snap.thumbsUp, dt);
-      paintLocks(stateLock.p1, stateLock.p2);
-      drawOverlay();
-      if (stateLock.p1 >= 1 && (!p2Required || stateLock.p2 >= 1)) startCountdown();
+      if (cameraOn && snap.error) {
+        cameraOn = false;
+        camera.hidden = false;
+        message.textContent = snap.error;
+      }
+      const sample = snap.poses?.timestampMs ?? -1;
+      const live = cameraOn && sample >= 0 && Math.abs(t - sample) < 300;
+      const bothVisible = live && snap.visible.p1 && snap.visible.p2;
+      if (!bothVisible && deadline) {
+        deadline = 0;
+        thumb.reset();
+      }
+      for (const { id } of players) if (!live || !snap.visible[id]) thumb.reset(id);
+      const dt = sample === lastSample || lastSample < 0 ? 0 : Math.min(100, Math.max(0, sample - lastSample));
+      lastSample = sample;
+      const locks = thumb.update(live ? snap.thumbsUp : {}, dt);
+      for (const { id, canvas, name, lock, status } of players) {
+        const framing = live ? snap.framing[id] : "missing";
+        const text = PlayPanels.status(framing);
+        lock.value = locks[id];
+        const announcement = locks[id] === 1 ? `${text} · LOCKED` : text;
+        if (status.textContent !== announcement) status.textContent = announcement;
+        PlayPanels.fit(canvas);
+        PlayPanels.paint(canvas, video, id, snap.poses, framing === "detected", name, "", null, PLAYER_COLORS[id], null, text);
+      }
+      if (bothVisible && locks.bothLocked && !deadline) deadline = t + 3000;
+      countdownEl.hidden = !deadline;
+      if (deadline) {
+        if (t >= deadline && bothVisible) return proceed();
+        const digit = String(Math.ceil((deadline - t) / 1000));
+        if (countdownEl.textContent !== digit) countdownEl.textContent = digit;
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
 
     root.querySelector('[data-act="back"]')?.addEventListener("click", handlers.back);
-    skipBtn.addEventListener("click", () => handlers.ready());
+    root.querySelector('[data-act="debug"]')?.addEventListener("click", () => {
+      if (!DebugGate.enabled()) return;
+      pose.useSynthetic();
+      proceed();
+    });
 
     return {
       dispose: () => {
         disposed = true;
         cancelAnimationFrame(raf);
+        pose.setGesturesEnabled(false);
+        if (!handedOff) pose.stopCamera();
       },
     };
   }
