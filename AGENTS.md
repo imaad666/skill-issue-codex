@@ -8,5 +8,5 @@
 - Reuse real mechanics from inspiration repos; strip their names, logos, colours, and credits from the UI.
 - Keep third-party LICENSE text only in `THIRD_PARTY_LICENSES.md`.
 - Webcam via getUserMedia is the normal path. Synthetic/debug feed only with `?debug=1`.
-- Dual PoseLandmarker (numPoses: 1 each) + GestureRecognizer for thumbs-up; models vendored under `public/models/`.
+- Use one PoseLandmarker per active player (`numPoses: 1` each), vendored under `public/models/`. Start after all active players are tracked continuously for five seconds.
 - Keep commits small and readable.

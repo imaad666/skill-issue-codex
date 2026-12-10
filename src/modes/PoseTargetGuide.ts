@@ -1,6 +1,7 @@
 import type { PlayerFeatures } from "../pose/Features";
 import type { PlayerId, Vec2 } from "../pose/types";
 import { CanvasFonts } from "../shell/CanvasFonts";
+import { DuelMotionArt } from "./DuelMotionArt";
 import { MotionFigure, type FigureLimb, type FigureRig } from "./MotionFigure";
 
 type Body = readonly [Vec2, Vec2, Vec2, Vec2];
@@ -107,6 +108,20 @@ export class PoseTargetGuide {
     const tilt = target.tilt === 0 ? 1 : Math.max(0, Math.min(1, (target.tilt * (torso?.x ?? 0) - 0.06) / 0.24));
     const targetQuality = Math.min(score, armQuality * 1.2, stance ? 1 : 0.4, tilt);
     return { score: tracked ? targetQuality : 0, tracked };
+  }
+
+  static drawPreview(ctx: CanvasRenderingContext2D, target: Target): void {
+    const { width, height } = ctx.canvas;
+    const color = "#99f3ff";
+    const scale = Math.min(width / 240, height / 250);
+    const x = width / 2;
+    const floor = height - 20;
+    DuelMotionArt.stage(ctx, 0, 0, width, height, color);
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, floor, 53 * scale, 6 * scale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    MotionFigure.draw(ctx, x, floor - 98 * scale, scale, PoseTargetGuide.rig(target), color);
   }
 
   static draw(

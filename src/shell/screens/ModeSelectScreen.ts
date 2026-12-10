@@ -3,7 +3,7 @@ import { ModeId } from "../../modes/Mode";
 import { TrackingProfile } from "../../pose/TrackingProfile";
 import fistFightGlyph from "../../assets/modes/fist-fight.svg?raw";
 import repRivalGlyph from "../../assets/modes/rep-rival.svg?raw";
-import mirrorMatchGlyph from "../../assets/modes/mirror-match.svg?raw";
+import danceGlyph from "../../assets/modes/just-dance.svg?raw";
 import rhythmGlyph from "../../assets/modes/rhythm.svg?raw";
 import saberGlyph from "../../assets/modes/saber.svg?raw";
 import platformerGlyph from "../../assets/modes/platformer.svg?raw";
@@ -16,7 +16,7 @@ import keysGlyph from "../../assets/modes/keys.svg?raw";
 const MOVES: Partial<Record<ModeId, string>> = {
   boxing: "PUNCH / BLOCK / DODGE",
   reps: "SQUAT / JUMP / REPEAT",
-  mirror: "3D COACH / DANCE",
+  "just-dance": "3D COACH / DANCE",
   rhythm: "PUNCH / BEAT / COMBO",
   saber: "SWING / BLOCK / PAIR",
   platformer: "LEAN / JUMP / LAND",
@@ -30,7 +30,7 @@ const MOVES: Partial<Record<ModeId, string>> = {
 const PLAYERS: Partial<Record<ModeId, string>> = {
   boxing: "2 PLAYERS · VERSUS",
   reps: "2 PLAYERS · VERSUS",
-  mirror: "2 PLAYERS · CO-OP",
+  "just-dance": "2 PLAYERS",
   rhythm: "2 PLAYERS · VERSUS",
   saber: "2 PLAYERS · DUEL",
   platformer: "2 PLAYERS · CO-OP",
@@ -51,7 +51,7 @@ export class ModeSelectScreen {
     const glyphs: Record<ModeId, string> = {
       boxing: fistFightGlyph,
       reps: repRivalGlyph,
-      mirror: mirrorMatchGlyph,
+      "just-dance": danceGlyph,
       rhythm: rhythmGlyph,
       saber: saberGlyph,
       platformer: platformerGlyph,

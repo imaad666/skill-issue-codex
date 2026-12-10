@@ -4,48 +4,50 @@ import {
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import type { PlayerFeatures } from "../pose/Features";
+import type { Vec2 } from "../pose/types";
 
 type Joint = { x: number; y: number; z: number; quality: number };
 type Calibration = { inputWidth: number; inputHeight: number; torsoLength: number;
   baseHip: Joint; floorY: number; cameraScaleMode?: string };
-type TrackInfo = { file: string; calibration: Calibration };
+type TrackInfo = { file: string; calibration: Calibration; unscorableIntervals?: Array<{ startMs: number; endMs: number }> };
 type RoutineInfo = { start: number; end: number; tracks: TrackInfo[] };
-export type DanceTrack = { frames: Float32Array; calibration: Calibration };
+export type DanceTrack = Omit<TrackInfo, "file"> & { frames: Float32Array };
 export type DanceRoutine = { start: number; end: number; tracks: DanceTrack[]; model: Object3D | null };
 
 export class DanceGuide {
   static readonly LENGTHS = [30_000, 53_944, 133_494];
   private static readonly STRIDE = 133;
-  private static readonly BASE = `${import.meta.env?.BASE_URL ?? "/"}guides/mirror/`;
+  private static readonly BASE = `${import.meta.env?.BASE_URL ?? "/"}guides/just-dance/`;
   private static manifest?: Promise<RoutineInfo[]>;
-  private static model?: Promise<Object3D | null>;
-  private static readonly routines = new Map<string, Promise<DanceRoutine>>();
+  private static model?: Promise<Object3D>;
+  private static readonly routines = new Map<number, Promise<DanceRoutine>>();
   static readonly PARTS = [[11, 13], [13, 15], [12, 14], [14, 16],
     [23, 25], [25, 27], [24, 26], [26, 28], [11, 12], [23, 24]] as const;
 
-  static load(index: number, solo: boolean): Promise<DanceRoutine> {
-    const key = `${index}:${solo}`;
-    const cached = this.routines.get(key);
+  static load(index: number): Promise<DanceRoutine> {
+    const cached = this.routines.get(index);
     if (cached) return cached;
     this.manifest ??= this.fetch("routines.json").then((response) => response.json());
-    this.model ??= new GLTFLoader().loadAsync(this.BASE + "dancer.glb").then(({ scene }) => scene, () => null);
+    this.model ??= new GLTFLoader().loadAsync(this.BASE + "dancer.glb").then(({ scene }) => scene, (error: unknown) => {
+      this.model = undefined;
+      throw error;
+    });
     const request = this.manifest.then(async (manifest) => {
       const routine = manifest[index]!;
       const [tracks, model] = await Promise.all([
-        Promise.all(routine.tracks.slice(0, solo ? 1 : 2).map(async (track) => ({
+        Promise.all(routine.tracks.map(async (track) => ({
           frames: new Float32Array(await (await this.fetch(track.file)).arrayBuffer()),
-          calibration: track.calibration,
+          ...track,
         }))),
         this.model!,
       ]);
       return { start: routine.start, end: routine.end, tracks, model };
     }).catch((error) => {
       this.manifest = undefined;
-      this.routines.delete(key);
+      this.routines.delete(index);
       throw error;
     });
-    this.routines.set(key, request);
+    this.routines.set(index, request);
     return request;
   }
 
@@ -69,28 +71,23 @@ export class DanceGuide {
     const span = data[b]! - data[a]!;
     if (time - data[a]! > 200 || (span > 200 && time !== data[a])) return null;
     const t = span > 0 && span <= 200 ? (time - data[a]!) / span : 0;
+    const excluded = track.unscorableIntervals?.some(({ startMs, endMs }) => time >= startMs && time < endMs);
     return Array.from({ length: 33 }, (_, i) => {
       const k = 1 + i * 4;
       const mix = (o: number) => data[a + k + o]! * (1 - t) + data[b + k + o]! * t;
-      return { x: mix(0), y: mix(1), z: mix(2), quality: Math.min(mix(3), t === 0 ? 1 : Math.min(data[a + k + 3]!, data[b + k + 3]!)) };
+      return { x: mix(0), y: mix(1), z: mix(2), quality: excluded ? 0 : t === 0 ? data[a + k + 3]! :
+        Math.min(data[a + k + 3]!, data[b + k + 3]!) };
     });
   }
 
-  static match(pose: Joint[], aspect: number, features: PlayerFeatures): number {
+  static directions(pose: Joint[], aspect: number): Array<Vec2 | null> {
     const parts = [...this.PARTS.slice(0, 8).map(([a, b]) => [pose[a]!, pose[b]!] as const),
       [this.mid(pose, 11, 12), this.mid(pose, 23, 24)] as const, [pose[11]!, pose[12]!] as const];
-    let score = 0, total = 0;
-    parts.forEach(([a, b], i) => {
-      const live = features.limbDirections[i];
+    return parts.map(([a, b]) => {
       const dx = (b.x - a.x) * aspect, dy = b.y - a.y;
       const len = Math.hypot(dx, dy);
-      if (!live || len < 0.005 || a.quality < .5 || b.quality < .5) return;
-      const angle = Math.acos(Math.max(-1, Math.min(1, (live.x * dx + live.y * dy) / len)));
-      const weight = i < 4 ? 1.5 : 1;
-      score += Math.exp(-((angle / .68) ** 2)) * weight;
-      total += weight;
+      return len < 0.005 || a.quality < .5 || b.quality < .5 ? null : { x: dx / len, y: dy / len };
     });
-    return total >= 7 ? score / total : 0;
   }
 
   static mid(p: Joint[], a: number, b: number): Joint {

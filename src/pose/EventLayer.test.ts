@@ -150,7 +150,8 @@ test("front-facing punch requires extension and return, and only fires once per 
 test("boxing reads same-frame guard and never reapplies a duplicated punch snapshot", () => {
   const mode = new FistFight();
   const rules = { ...RuleCardFactory.defaults(), blockArm: "left" as const };
-  mode.setup({ width: 640, height: 360, rules, localSplit: true });
+  const feedback: { player: string; kind: string }[] = [];
+  mode.setup({ width: 640, height: 360, rules, localSplit: true, reportFeedback: (event) => feedback.push(event) });
   const { extractor } = stream();
   const p2Guard = extractor.extract("p2", guard(), 100, aspect);
   const hit: PoseEvent = { type: "punch", player: "p1", strength: 1, timestampMs: 100, side: "right" };
@@ -163,6 +164,13 @@ test("boxing reads same-frame guard and never reapplies a duplicated punch snaps
   const p2WrongArm = extractor.extract("p2", rightOnly, 700, aspect);
   mode.update(16, [p2WrongArm], [{ ...hit, timestampMs: 700 }], null);
   assert.equal(mode.getHud().p2hp, 158);
+  const dodge: PoseEvent = { type: "dodge", player: "p1", strength: 1, timestampMs: 1300 };
+  mode.update(16, [], [dodge, { ...hit, player: "p2", timestampMs: 1300 }], null);
+  assert.deepEqual(feedback, [
+    { player: "p2", kind: "boxing-block" },
+    { player: "p2", kind: "boxing-hit" },
+    { player: "p1", kind: "boxing-dodge" },
+  ]);
 });
 
 test("rep mode ignores generic motion events and repeated snapshots", () => {

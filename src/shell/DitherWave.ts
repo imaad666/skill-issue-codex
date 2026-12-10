@@ -18,7 +18,7 @@ export class DitherWave {
       const target = event.target instanceof Element
         ? event.target.closest<HTMLElement>("button, [data-dither-tap]")
         : null;
-      if (!target || !root.contains(target) || target.matches(":disabled, [aria-disabled=true]") || replaying) return;
+      if (!target || !root.contains(target) || target.matches(":disabled, [aria-disabled=true], [data-no-dither]") || replaying) return;
       if (pending) {
         event.preventDefault();
         event.stopImmediatePropagation();

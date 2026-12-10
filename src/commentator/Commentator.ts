@@ -1,11 +1,40 @@
-import { PoseEvent } from "../pose/EventLayer";
+import type { GameFeedback, ModeId, ModeResult } from "../modes/Mode";
+import type { PoseEvent } from "../pose/EventLayer";
+import type { PlayerId } from "../pose/types";
 import { Persona, RoastBank } from "./lines";
+import { RoastAudio } from "./RoastAudio";
+import { RoastClips } from "./RoastClips";
 
 export class Commentator {
-  private line = "Camera warmed up. Try not to flinch.";
+  private static readonly READY = "Camera warmed up. Try not to flinch.";
+  private static readonly PLAYER_COOLDOWN_MS = 2800;
+  private line = Commentator.READY;
   private persona: Persona = "english";
   private voice = true;
-  private lastSpeak = 0;
+  private lastSpeak = -Infinity;
+  private readonly lastPlayerCall: Record<PlayerId, number> = { p1: -Infinity, p2: -Infinity };
+
+  constructor(private readonly audio: Pick<RoastAudio, "prepare" | "play" | "stopPlayers" | "stopAll"> = new RoastAudio()) {}
+
+  static usesGameFeedback(mode: ModeId): boolean {
+    return mode === "boxing" || mode === "rhythm";
+  }
+
+  prepare(): void {
+    if (this.voice) this.audio.prepare();
+  }
+
+  beginMatch(): void {
+    this.audio.stopAll();
+    this.cancelLegacySpeech();
+    this.lastSpeak = this.lastPlayerCall.p1 = this.lastPlayerCall.p2 = -Infinity;
+    this.line = Commentator.READY;
+  }
+
+  leavePlay(): void {
+    this.audio.stopPlayers();
+    this.cancelLegacySpeech();
+  }
 
   setPersona(persona: Persona): void {
     this.persona = persona;
@@ -13,6 +42,10 @@ export class Commentator {
 
   setVoice(on: boolean): void {
     this.voice = on;
+    if (!on) {
+      this.audio.stopAll();
+      this.cancelLegacySpeech();
+    }
   }
 
   getLine(): string {
@@ -27,15 +60,31 @@ export class Commentator {
     for (const e of events) {
       // Honesty rule: only cite emitted events.
       const roast = RoastBank.forEvent(e, this.persona);
-      if (roast) this.say(roast);
+      if (roast) this.sayLegacy(roast);
     }
   }
 
-  matchEnd(winner: string): void {
-    this.say(RoastBank.matchEnd(winner, this.persona));
+  feedback(event: GameFeedback): void {
+    const now = performance.now();
+    if (now - this.lastPlayerCall[event.player] < Commentator.PLAYER_COOLDOWN_MS) return;
+    this.lastPlayerCall[event.player] = now;
+    const clip = RoastClips.forFeedback(event, this.persona);
+    this.line = clip.text;
+    if (this.voice) this.audio.play(clip);
   }
 
-  say(text: string): void {
+  matchEnd(winner: ModeResult["winner"]): void {
+    this.leavePlay();
+    const clip = RoastClips.forResult(winner, this.persona);
+    this.line = clip.text;
+    if (this.voice) this.audio.play(clip);
+  }
+
+  private cancelLegacySpeech(): void {
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+  }
+
+  private sayLegacy(text: string): void {
     this.line = text;
     const now = performance.now();
     if (!this.voice || now - this.lastSpeak < 1600) return;

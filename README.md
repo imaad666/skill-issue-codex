@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | **Boxing** | Punch, guard, and dodge in a best-of-three duel. | Upper body — arms and torso |
 | **Reps** | Race through exercises; the loser chooses the next move and takes a handicap. | Full body — arms, torso, and legs |
-| **just DANNCEE** | Follow the 3D dance guide through a recorded routine. | Full body — arms, torso, and legs |
+| **JUST DANCE** | Follow the 3D dance guide through a recorded routine. | Full body — arms, torso, and legs |
 | **Rhythm** | Strike the prompted move as it reaches the hit line. | Upper body — arms and torso |
 | **Saber** | Swing to strike and cross your arms to guard in a knockout duel. | Upper body — arms and torso |
 | **Platformer** | Run in place, crouch under bars, and jump over blocks. | Legs and torso |
@@ -38,25 +38,27 @@ A best-of-three boxing duel. Throw punches, guard against incoming hits, and lea
 
 ### Reps — Rep Rival
 
-Choose an exercise and race to complete repetitions. Squats, jumping jacks, high knees, air punches, and lunges are available. The loser picks the next move and gets a handicap.
+Choose an exercise and race to complete repetitions. In solo, the lineup shows all five 15-second sets: squats, jumping jacks, high knees, air punches, and lunges. In duo, the loser picks the next move and gets a handicap.
 
 **Body:** Full body, with movement from arms, torso, and legs.
 
-### just DANNCEE
+### JUST DANCE
 
-Pick a routine during camera setup and follow the 3D dancer. Solo scores your match; duo scores when both players match their guide. Routines keep their original timing and do not bundle music.
+Pick a routine during camera setup and follow the 3D dancer. Both players follow the same guide and get separate match meters, judgments, and scores. Routines keep their original timing and do not bundle music.
 
 **Body:** Full body.
 
 ### Rhythm
 
-Follow the beat lane and perform each prompted strike when it reaches the hit line. Accurate timing builds the score.
+Follow the beat lane, with one cue per second. Finish the move as it reaches your hit line: cross your forearms to block, drive your fist up for an uppercut, or sweep it across your chest for a hook.
 
 **Body:** Upper body, especially arms and torso.
 
 ### Saber
 
-A two-player knockout duel: swing your wrists to strike and cross your arms to guard.
+A two-player knockout duel: sweep your hand to strike and cross your arms to guard. In solo, target HP, hits, and total damage show whether your swings landed.
+
+To use a phone as P1's saber, open `/?saber-marker=1` on the phone using the game's deployed URL or your computer's LAN address (not `localhost` on the phone). Enable **P1 phone tracking** in the game. Turn up screen brightness, face the magenta screen toward the webcam, and keep your wrist visible. The webcam follows the marker; no phone sensors or pairing are required.
 
 **Body:** Upper body, especially arms and torso.
 
@@ -74,7 +76,7 @@ An asymmetric duel. Player 1 steers, jumps, and dodges through the course; Playe
 
 ### Spells
 
-Trace a shape with one hand and pause to cast. Different shapes trigger different attacks or defenses.
+Trace a shape with one hand and pause to cast. Start with Bolt: draw a wide straight line, then hold still for a moment. The game reports whether the spell cast or tracking lost your hand. If your wrist keeps disappearing, face a light.
 
 **Body:** Upper body, using hand and arm movement.
 
@@ -115,12 +117,12 @@ npm run dev
 
 Open the localhost URL, choose a game, enable the camera, and allow webcam access. Stand back so the camera can see the movement the selected game needs. Video stays on this device.
 
-Turn on **Solo test** on the mode screen or open `/?solo=1`. Solo uses the full camera frame and requires only P1's thumbs-up. P2 sends no movement or gesture inputs, and solo rounds leave Patch Notes unchanged. Webcam access requires localhost or HTTPS.
+The game starts automatically after all active players stay in frame for five continuous seconds. Turn on **Solo test** on the mode screen or open `/?solo=1` to use the full camera frame and track only P1. Solo rounds leave Patch Notes unchanged. Webcam access requires localhost or HTTPS.
 
 ## Built with
 
 - Vite, TypeScript, and Canvas 2D
-- MediaPipe pose and gesture tracking
+- MediaPipe pose tracking
 - Local webcam play
 - Patch Notes with a local fallback and optional relay
 

@@ -4,10 +4,13 @@ import { readFile } from "node:fs/promises";
 import { RuleCardFactory } from "../patch/RuleCard";
 import type { PlayerFeatures } from "../pose/Features";
 import type { PlayerId, Vec2 } from "../pose/types";
-import { MirrorMatch } from "./MirrorMatch";
+import { JustDance } from "./JustDance";
 import { Pose, MEASURED_MAX } from "./Pose";
-import { RhythmEngine } from "./Rhythm";
+import { Rhythm, RhythmEngine } from "./Rhythm";
+import type { GameFeedback } from "./Mode";
 import { Spells } from "./Spells";
+import { Saber } from "./Saber";
+import { RepRival } from "./RepRival";
 import { ModeRegistry } from "./registry";
 import { DanceGuide, type DanceRoutine } from "./DanceGuide";
 
@@ -33,7 +36,7 @@ class PracticeSamples {
 
   static line(spells: Spells, player: PlayerId, x: number): void {
     const f = PracticeSamples.features(player);
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 18; i++) {
       spells.update(32, [{
         ...f,
         leftWrist: { x: x + Math.min(i, 7) * 0.04, y: 0.4 },
@@ -53,7 +56,7 @@ class PracticeSamples {
 }
 
 const loadDance = async (index: number): Promise<DanceRoutine> => {
-  const root = new URL("../../public/guides/mirror/", import.meta.url);
+  const root = new URL("../../public/guides/just-dance/", import.meta.url);
   type Metadata = Pick<DanceRoutine, "start" | "end"> &
     { tracks: { file: string; calibration: DanceRoutine["tracks"][number]["calibration"] }[] };
   const meta = (JSON.parse(await readFile(new URL("routines.json", root), "utf8")) as Metadata[])[index]!;
@@ -64,27 +67,36 @@ const loadDance = async (index: number): Promise<DanceRoutine> => {
   return { ...meta, tracks, model: null };
 };
 
-test("Dance playback scores the actual recorded frame and needs no P2 in solo", async () => {
+test("the same dancer scores exact copying higher than standing still and handles solo or duo", async () => {
   const routine = await loadDance(1);
   const track = routine.tracks[0]!;
-  const time = 1000;
-  const sample = DanceGuide.sample(track, time)!;
   const p1 = PracticeSamples.features("p1");
-  const direction = (a: typeof sample[number], b: typeof sample[number]) => {
-    const x = (b.x - a.x) * track.calibration.inputWidth / track.calibration.inputHeight, y = b.y - a.y;
-    return { x: x / Math.hypot(x, y), y: y / Math.hypot(x, y) };
-  };
-  p1.limbDirections = [
-    ...DanceGuide.PARTS.slice(0, 8).map(([a, b]) => direction(sample[a]!, sample[b]!)),
-    direction(DanceGuide.mid(sample, 11, 12), DanceGuide.mid(sample, 23, 24)), direction(sample[11]!, sample[12]!),
-  ];
+  const p2 = PracticeSamples.features("p2");
+  const aspect = track.calibration.inputWidth / track.calibration.inputHeight;
+  const standing = DanceGuide.directions(DanceGuide.sample(track, 1000)!, aspect);
+  let soloScore = 0;
   for (const practice of [true, false]) {
-    const mode = new MirrorMatch(() => Promise.resolve(routine));
+    const mode = new JustDance(() => Promise.resolve(routine));
     mode.setup({ ...PracticeSamples.ctx, solo: practice });
     await mode.selectRoutine(1);
-    mode.update(time, [p1]);
-    assert.equal(mode.getResult().scores.p1 > 0, practice);
-    assert.equal(mode.getResult().scores.p2, 0);
+    for (let time = 25; time <= 8000; time += 25) {
+      const sample = DanceGuide.sample(track, time);
+      if (sample) p1.limbDirections = DanceGuide.directions(sample, aspect);
+      mode.update(25, sample ? [p1, { ...p2, limbDirections: standing }] : [], [], null, 0);
+    }
+    const score = mode.getResult().scores;
+    assert(score.p1 > 50_000);
+    if (practice) {
+      assert.equal(score.p2, 0);
+      soloScore = score.p1;
+    } else {
+      assert.equal(score.p1, soloScore);
+      assert(score.p1 > score.p2 * 1.3);
+      mode.update(1000, [], [], null, 0);
+      const settled = mode.getHud().p2;
+      mode.update(1000, [], [], null, 0);
+      assert.equal(mode.getHud().p2, settled);
+    }
   }
 });
 
@@ -99,15 +111,78 @@ test("Pose practice measures P1 only and finishes after all poses", () => {
   assert.deepEqual(pose.getResult().scores, { p1: MEASURED_MAX, p2: 0 });
 });
 
-test("Rhythm practice assigns every note to P1 while duo alternates, including nearby notes", () => {
+test("Rhythm leaves a full second between moves and puts every practice note on P1", () => {
   const solo = RhythmEngine.chart(5000, true);
   const duo = RhythmEngine.chart(5000);
   assert.deepEqual(solo.map((note) => note.time), duo.map((note) => note.time));
   assert(solo.every((note) => note.player === "p1"));
   assert(duo.every((note, i) => note.player === (i % 2 === 0 ? "p1" : "p2")));
-  assert.equal(RhythmEngine.hit(solo, "p1", "uppercut", 1610, true).judgment, "Great");
+  assert.equal(solo[1]!.time - solo[0]!.time, 1000);
+  assert.equal(RhythmEngine.hit(solo, "p1", "uppercut", solo[1]!.time - 155, true).judgment, "Great");
   assert.equal(solo[0]!.resolved, false);
   assert.equal(solo[1]!.resolved, true);
+});
+
+test("Rhythm reports scored perfects and expired notes only for tracked players", () => {
+  const mode = new Rhythm();
+  const calls: GameFeedback[] = [];
+  mode.setup({ ...PracticeSamples.ctx, solo: false, reportFeedback: (event) => calls.push(event) });
+  const p1 = PracticeSamples.features("p1");
+  const p2 = PracticeSamples.features("p2");
+  const arm = { ...p1.arms.left!, elbowAngle: 100 };
+  const block = { ...p1, armsCrossed: true, arms: { left: arm, right: arm } };
+  const [first, second, third] = RhythmEngine.chart(6000);
+  mode.update(first!.time, [block, p2]);
+  mode.update(second!.time - first!.time + RhythmEngine.GOOD + 1, [block, p2]);
+  mode.update(third!.time - second!.time, [p2]);
+  assert.deepEqual(calls, [
+    { player: "p1", kind: "rhythm-perfect" },
+    { player: "p2", kind: "rhythm-miss" },
+  ]);
+});
+
+test("Reps exposes the current exercise and resets its countdown on advance", () => {
+  const mode = new RepRival();
+  mode.setup(PracticeSamples.ctx);
+  assert.equal(mode.getHud().exercise, "Squats");
+  mode.update(RepRival.SET_MS, [], [], null);
+  assert.equal(mode.getHud().exercise, "Jumping Jacks");
+  assert.equal(mode.getHud().set, 2);
+  assert.equal(mode.getHud().remaining, RepRival.SET_MS);
+});
+
+test("Saber practice registers both bare-hand and phone-marker swings on the target", () => {
+  for (const phone of [false, true]) {
+    const mode = new Saber();
+    mode.setup(PracticeSamples.ctx);
+    for (const [i, x] of [0.31, 0.35, 0.4, 0.45, 0.45].entries()) {
+      const f = PracticeSamples.features("p1");
+      if (phone) mode.setMarkers(true, { p1: { hand: "right", point: { x, y: 0.4 }, at: i * 50 } });
+      else {
+        f.rightWrist = { x, y: 0.4 };
+        f.rightWristSpeed = i > 0 && i < 4 ? 5 : 0;
+      }
+      mode.update(50, [f], [], null);
+    }
+    assert.equal(mode.getHud().p2hp, 85);
+    assert.match(String(mode.getHud().message), /15 damage/);
+    assert.equal(mode.getResult().scores.p1, 15);
+  }
+});
+
+test("Spells keeps a slow stroke alive across a brief loss of the drawing wrist", () => {
+  const mode = new Spells();
+  mode.setup(PracticeSamples.ctx);
+  const f = PracticeSamples.features("p1");
+  for (let i = 0; i < 22; i++) {
+    mode.update(32, [{
+      ...f, arms: { ...f.arms, left: i === 4 || i === 5 ? null : f.arms.left },
+      leftWrist: { x: .2 + Math.min(i, 9) * .02, y: .4 },
+      leftWristSpeed: i > 0 && i <= 9 ? 1.15 : 0,
+    }]);
+  }
+  assert.equal(mode.getHud().p2hp, 85);
+  assert.match(String(mode.getHud().message), /BOLT/);
 });
 
 test("Spell practice accepts strokes in either half, ignores P2, and can beat the target", () => {
@@ -149,11 +224,11 @@ test("Spell practice projects both hand positions across a single full-frame vie
 });
 
 test("all eleven practice modes finish from P1 tracking alone, without any P2 samples", async () => {
-  const modes = ModeRegistry.list().map((mode) => mode.id === "mirror" ? new MirrorMatch(loadDance) : mode);
+  const modes = ModeRegistry.list().map((mode) => mode.id === "just-dance" ? new JustDance(loadDance) : mode);
   assert.equal(modes.length, 11);
   for (const mode of modes) {
     mode.setup(PracticeSamples.ctx);
-    if (mode instanceof MirrorMatch) await mode.selectRoutine(1);
+    if (mode instanceof JustDance) await mode.selectRoutine(1);
     for (let elapsed = 0; elapsed < 150_000 && !mode.isFinished(); elapsed += 50) {
       const sample = PracticeSamples.features("p1");
       // Move for freeze's baseline, then hold during its measured phase.

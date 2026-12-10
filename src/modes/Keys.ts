@@ -4,6 +4,7 @@ import { PlayerId } from "../pose/types";
 import { RuleCard } from "../patch/RuleCard";
 import { Mode, ModeContext, ModeResult } from "./Mode";
 import { CanvasFonts } from "../shell/CanvasFonts";
+import { DuelMotionArt } from "./DuelMotionArt";
 
 type KeyId = "Left" | "Right" | "Up" | "Down" | "Action";
 type GesturePhase = "start" | "active" | "end" | null;
@@ -200,6 +201,19 @@ const KEYS_DECK: ReadonlyArray<{ key: KeyId; label: string }> = [
 
 /** Gesture-mapped keys drive a tiny endless runner (1P or 2P). */
 export class Keys implements Mode {
+  static readonly GESTURES = KEYS_DECK;
+
+  static drawPreview(ctx: CanvasRenderingContext2D, key: KeyId): void {
+    const { width, height } = ctx.canvas;
+    const color = "#dbe5ed";
+    DuelMotionArt.stage(ctx, 0, 0, width, height, color);
+    const scale = 4;
+    ctx.save();
+    ctx.scale(scale, scale);
+    Keys.drawGesture(ctx, width / (2 * scale), height / scale - 6, key, color, 1);
+    ctx.restore();
+  }
+
   readonly id = "keys" as const;
   readonly name = "Keys";
   readonly blurb = "Lean, jump, squat, punch map to keys and control mini-runners.";

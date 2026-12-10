@@ -55,7 +55,8 @@ export class PlayPanels {
 
     const vw = video.videoWidth;
     const vh = video.videoHeight;
-    const { source, x, y, width: viewW, height: viewH, mapX, mapY } = SplitLayout.project(player, vw, vh, w, h, solo);
+    const { source, x, y, width: viewW, height: viewH, mapX, mapY } =
+      SplitLayout.project(player, vw, vh, w, h, solo, { focusX: poses?.cameraCenters?.[player] });
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, viewW, viewH);

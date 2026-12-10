@@ -4,6 +4,8 @@ import { Commentator } from "../commentator/Commentator";
 import { Mode } from "../modes/Mode";
 import { ModeRegistry } from "../modes/registry";
 import { ExerciseId, RepRival } from "../modes/RepRival";
+import { Saber } from "../modes/Saber";
+import { SaberMarker } from "./SaberMarker";
 import { DebugGate } from "../pose/DebugGate";
 import { DebugOverlay } from "../pose/DebugOverlay";
 import { PoseEngine } from "../pose/PoseEngine";
@@ -32,7 +34,7 @@ export class App {
   private raf = 0;
   private lastFrame = 0;
   private lastPoseSample = -1;
-  private lastHud = "";
+  private saberMarker: SaberMarker | null = null;
   private playMounted = false;
   private canvas: HTMLCanvasElement | null = null;
   private canvasP1: HTMLCanvasElement | null = null;
@@ -48,6 +50,12 @@ export class App {
   }
 
   start(): void {
+    // Unlock on the original gesture, before the dither effect replays the click.
+    window.addEventListener("click", (event) => {
+      if (event.isTrusted && event.target instanceof Node && this.root.contains(event.target) && !this.state.solo) {
+        this.commentator.prepare();
+      }
+    }, { capture: true });
     this.renderChrome();
     this.pose.start();
     if (this.bootstrapProof()) return;
@@ -129,13 +137,7 @@ export class App {
             this.navigate("calibration");
           },
           back: () => this.navigate("title"),
-          setSolo: (on) => {
-            this.state.solo = on;
-            const url = new URL(window.location.href);
-            if (on) url.searchParams.set("solo", "1");
-            else url.searchParams.delete("solo");
-            window.history.replaceState(window.history.state, "", url);
-          },
+          setSolo: (on) => this.setSolo(on),
         }, this.state.solo);
         this.setMeta("MODE SELECT");
         break;
@@ -146,6 +148,10 @@ export class App {
           {
             ready: (video) => this.navigate("play", video),
             back: () => this.navigate("modes"),
+            solo: () => {
+              this.setSolo(true);
+              this.navigate("calibration");
+            },
           },
           this.pose,
         );
@@ -175,6 +181,14 @@ export class App {
     }
   }
 
+  private setSolo(on: boolean): void {
+    this.state.solo = on;
+    const url = new URL(window.location.href);
+    if (on) url.searchParams.set("solo", "1");
+    else url.searchParams.delete("solo");
+    window.history.replaceState(window.history.state, "", url);
+  }
+
   private saveSettings(s: SettingsState): void {
     this.state.settings = s;
     this.commentator.setPersona(s.persona);
@@ -187,6 +201,7 @@ export class App {
     const id = this.state.modeId ?? "boxing";
     const el = this.screenEl();
     const ui = PlayScreen.render(el, this.state);
+    this.screenDispose = ui.dispose;
     video.id = ui.video.id;
     ui.video.replaceWith(video);
     ui.video = video;
@@ -195,12 +210,12 @@ export class App {
     this.playMounted = true;
     this.ending = false;
     this.lastPoseSample = -1;
-    this.lastHud = "";
     this.commentator.setPersona(this.state.settings.persona);
     this.commentator.setVoice(this.state.settings.voice);
+    this.commentator.beginMatch();
 
     this.mode = ModeRegistry.create(id);
-    this.pose.setSplit(this.mode.split);
+    this.pose.setSplit(this.mode.split, this.mode.id);
     this.canvasP1 = ui.canvasP1;
     this.canvasP2 = ui.canvasP2;
     const solo = this.state.solo;
@@ -213,6 +228,7 @@ export class App {
       solo,
       danceRoutine: this.state.danceRoutine,
       cameraAspect: video.videoHeight ? video.videoWidth / video.videoHeight : undefined,
+      reportFeedback: !solo && Commentator.usesGameFeedback(id) ? (event) => this.commentator.feedback(event) : undefined,
     });
     this.mode.applyRules(rules);
 
@@ -223,12 +239,19 @@ export class App {
     this.pose.resetSession();
 
     ui.quitBtn.addEventListener("click", () => void this.finishMatch(true));
+    ui.backBtn.addEventListener("click", () => this.navigate("modes"));
+    ui.phoneBtn?.addEventListener("click", () => {
+      if (!(this.mode instanceof Saber)) return;
+      this.saberMarker = this.saberMarker ? null : new SaberMarker();
+      this.mode.setMarkers(this.saberMarker !== null);
+      ui.phoneBtn!.setAttribute("aria-pressed", String(this.saberMarker !== null));
+    });
     ui.retry.addEventListener("click", () => this.navigate("calibration"));
     this.setMeta(`${solo ? "SOLO TEST" : "PLAY"} · ${this.mode.name}`);
     this.lastFrame = performance.now();
     const loop = (t: number) => {
       if (!this.playMounted) return;
-      const dt = Math.min(50, t - this.lastFrame);
+      const dt = Math.min(id === "just-dance" ? Infinity : 50, Math.max(0, t - this.lastFrame));
       this.lastFrame = t;
       this.tickPlay(dt, ui);
       this.raf = requestAnimationFrame(loop);
@@ -249,11 +272,19 @@ export class App {
     const snap = this.pose.getSnapshot();
     const sample = snap.poses?.timestampMs ?? -1;
     const live = sample >= 0 && Math.abs(this.lastFrame - sample) < 300;
-    const events = live && sample !== this.lastPoseSample ? snap.events : [];
+    const freshSample = live && sample !== this.lastPoseSample;
+    const events = freshSample ? snap.events : [];
     this.lastPoseSample = sample;
     if (!this.ending && !snap.error) {
-      this.mode.update(dt, live ? snap.features : [], events, null);
-      if (!solo) this.commentator.observe(events);
+      if (this.mode instanceof Saber && this.saberMarker && (freshSample || !live)) {
+        const markers = freshSample && snap.source === "camera"
+          ? this.saberMarker.sample(ui.video, snap.features.filter((f) => f.player === "p1"), sample)
+          : {};
+        this.mode.setMarkers(true, markers);
+      }
+      this.mode.update(dt, live ? snap.features : [], events, null,
+        freshSample ? Math.max(0, this.lastFrame - sample) : undefined);
+      if (!solo && !Commentator.usesGameFeedback(this.mode.id)) this.commentator.observe(events);
     }
     ui.error.hidden = !snap.error;
     ui.retry.hidden = !snap.error || this.ending;
@@ -271,8 +302,8 @@ export class App {
       snap.poses,
       live && snap.visible.p1,
       this.state.profiles.p1.name || "P1",
-      PlayScore.panelValue("p1", hud),
-      PlayScore.panelFill("p1", hud, this.mode.id),
+      "",
+      null,
       PLAYER_COLORS.p1,
       this.mode.id,
       PlayPanels.status(live ? snap.framing.p1 : "missing"),
@@ -285,15 +316,14 @@ export class App {
         snap.poses,
         live && snap.visible.p2,
         this.state.profiles.p2.name || "P2",
-        PlayScore.panelValue("p2", hud),
-        PlayScore.panelFill("p2", hud, this.mode.id),
+        "",
+        null,
         PLAYER_COLORS.p2,
         this.mode.id,
         PlayPanels.status(live ? snap.framing.p2 : "missing"),
       );
 
-    const score = PlayScore.mainLine(this.mode, hud, solo);
-    if (ui.scoreMain.textContent !== score) ui.scoreMain.textContent = score;
+    PlayScreen.updateCards(ui.cards, PlayScore.cards(this.mode, hud, solo), this.state.profiles);
     const meta = PlayScore.metaLine(hud, solo);
     if (ui.scoreMeta.textContent !== meta) ui.scoreMeta.textContent = meta;
 
@@ -311,14 +341,15 @@ export class App {
       if (detail !== ui.debug.textContent) ui.debug.textContent = detail;
     }
 
-    const hudText = Object.entries(hud).map(([key, value]) =>
-      `${key}  ${key === "time" || key === "remaining" ? PlayScore.clock(value) : value}`,
-    ).join("\n");
-    if (hudText !== this.lastHud) {
-      ui.hud.textContent = hudText;
-      this.lastHud = hudText;
+    for (const [i, row] of ui.sets.entries()) {
+      const current = row.dataset.exercise === hud.exercise;
+      row.classList.toggle("circuit__done", typeof hud.set === "number" && i + 1 < hud.set);
+      if (current && !row.hasAttribute("aria-current")) row.setAttribute("aria-current", "step");
+      else if (!current && row.hasAttribute("aria-current")) row.removeAttribute("aria-current");
     }
-    if (!solo) ui.commentator.textContent = this.commentator.getLine();
+    if (!solo && ui.commentator.textContent !== this.commentator.getLine()) {
+      ui.commentator.textContent = this.commentator.getLine();
+    }
 
     if (this.mode instanceof RepRival && this.mode.getAwaitingPick()) {
       ui.pick.hidden = false;
@@ -359,12 +390,16 @@ export class App {
 
   private async finishMatch(forced: boolean): Promise<void> {
     if (this.ending || !this.mode) return;
+    const finishedMode = this.mode;
+    const showResults = () => {
+      if (this.mode === finishedMode) this.navigate("results");
+    };
     this.ending = true;
     if (!this.state.solo) PlayScreen.showStamp(this.screenEl());
 
     const result = this.mode.getResult();
     void forced;
-    if (!this.state.solo) this.commentator.matchEnd(String(result.winner));
+    if (!this.state.solo) this.commentator.matchEnd(result.winner);
 
     this.state.lastResult = {
       winner: String(result.winner),
@@ -392,24 +427,29 @@ export class App {
     if (result.winner === "draw") {
       this.state.patchBadge = "LOCAL";
       this.state.patchDiff = ["draw — nobody patched"];
-      setTimeout(() => this.navigate("results"), 700);
+      setTimeout(showResults, 700);
       return;
     }
 
-    const patch = await this.patch.afterMatch(loser, result.notable, this.mode.name);
+    const patch = await this.patch.afterMatch(loser, result.notable, finishedMode.name);
+    if (this.mode !== finishedMode) return;
     this.state.rules = patch.card;
     this.state.patchDiff = patch.diffLines;
     this.state.patchBadge =
       patch.source === "live" ? "LIVE" : patch.source === "local" ? "LOCAL" : "CACHED";
 
-    setTimeout(() => this.navigate("results"), 700);
+    setTimeout(showResults, 700);
   }
 
   private teardownPlay(): void {
-    if (this.playMounted) this.pose.stopCamera();
+    if (this.playMounted) {
+      this.pose.stopCamera();
+      this.commentator.leavePlay();
+    }
     this.playMounted = false;
     cancelAnimationFrame(this.raf);
     this.mode?.destroy();
+    this.saberMarker = null;
     this.mode = null;
     this.canvas = null;
     this.canvasP1 = null;

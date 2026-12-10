@@ -1,7 +1,7 @@
 import { FistFight } from "./FistFight";
 import { Freeze } from "./Freeze";
 import { Keys } from "./Keys";
-import { MirrorMatch } from "./MirrorMatch";
+import { JustDance } from "./JustDance";
 import { Mode, ModeId } from "./Mode";
 import { Platformer } from "./Platformer";
 import { Pose } from "./Pose";
@@ -16,7 +16,7 @@ export class ModeRegistry {
     return [
       new FistFight(),
       new RepRival(),
-      new MirrorMatch(),
+      new JustDance(),
       new Rhythm(),
       new Saber(),
       new Platformer(),
@@ -34,8 +34,8 @@ export class ModeRegistry {
         return new FistFight();
       case "reps":
         return new RepRival();
-      case "mirror":
-        return new MirrorMatch();
+      case "just-dance":
+        return new JustDance();
       case "rhythm":
         return new Rhythm();
       case "saber":

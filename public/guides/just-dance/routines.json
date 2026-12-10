@@ -1,0 +1,74 @@
+[
+  {
+    "start": 0,
+    "end": 30000,
+    "tracks": [
+      {
+        "file": "routine-1.bin",
+        "calibration": {
+          "inputWidth": 640,
+          "inputHeight": 480,
+          "torsoLength": 0.136155597563459,
+          "baseHip": {
+            "x": 0.6398281841380822,
+            "y": 0.5769501513502602,
+            "z": -0.00007201097223189217
+          },
+          "floorY": 0.7831218278555503,
+          "profileVersion": 2,
+          "cameraScaleMode": "body-relative",
+          "bodyTorsoLength": 0.15327169489897566
+        },
+        "unscorableIntervals": []
+      }
+    ]
+  },
+  {
+    "start": 0,
+    "end": 53944,
+    "tracks": [
+      {
+        "file": "routine-2.bin",
+        "calibration": {
+          "inputWidth": 2160,
+          "inputHeight": 3840,
+          "torsoLength": 0.054782177856268634,
+          "baseHip": {
+            "x": 0.5957104079425335,
+            "y": 0.5249527667105819,
+            "z": -0.00010114267934113741
+          },
+          "floorY": 0.6089135132109126,
+          "profileVersion": 2,
+          "cameraScaleMode": "body-relative",
+          "bodyTorsoLength": 0.05567255146810741
+        },
+        "unscorableIntervals": []
+      }
+    ]
+  },
+  {
+    "start": 0,
+    "end": 133494,
+    "tracks": [
+      {
+        "file": "routine-3.bin",
+        "calibration": {
+          "inputWidth": 1920,
+          "inputHeight": 1080,
+          "torsoLength": 0.2248368821785303,
+          "baseHip": {
+            "x": 0.7781984806060791,
+            "y": 0.5787316262722015,
+            "z": -0.0000925813801586628
+          },
+          "floorY": 0.8305487632751465,
+          "profileVersion": 2,
+          "cameraScaleMode": "body-relative",
+          "bodyTorsoLength": 0.2324791939650909
+        },
+        "unscorableIntervals": []
+      }
+    ]
+  }
+]

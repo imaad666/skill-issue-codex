@@ -17,10 +17,10 @@ export class Pose implements Mode {
 
   private static readonly WINDOW_MS = 4000;
   private static readonly SETUP_MS = 700;
-  private static readonly MOVES = [
+  static readonly MOVES = [
     PoseTargetGuide.TARGETS.t, PoseTargetGuide.TARGETS.guard, PoseTargetGuide.TARGETS.left,
     PoseTargetGuide.TARGETS.squat, PoseTargetGuide.TARGETS.wave,
-  ];
+  ] as const;
   private width = 640;
   private height = 360;
   private solo = false;

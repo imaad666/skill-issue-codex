@@ -12,17 +12,22 @@ type Chamber = { x: number; y: number; reach: number; time: number; peak: number
 type BeatMotion = { last?: PlayerFeatures; crossed: boolean; chamber: Partial<Record<BodySide, Chamber>> };
 
 export class RhythmEngine {
-  static readonly BEAT_MS = 500;
-  static readonly PERFECT = 80;
-  static readonly GREAT = 150;
-  static readonly GOOD = 250;
+  static readonly BEAT_MS = 1000;
+  static readonly PERFECT = 120;
+  static readonly GREAT = 220;
+  static readonly GOOD = 360;
   static readonly MOVES = ["block", "uppercut", "hook"] as const;
+  static readonly INSTRUCTIONS = {
+    block: "Cross both forearms in front of your chest, then uncross.",
+    uppercut: "Start with a bent arm and your fist low. Drive your fist up.",
+    hook: "Start with a bent arm at your side. Sweep your fist across your chest.",
+  };
 
   static chart(duration: number, solo = false): Note[] {
     const notes: Note[] = [];
-    for (let t = 1500, i = 0; t < duration - RhythmEngine.GOOD; i += 1) {
+    for (let t = 2400, i = 0; t < duration - RhythmEngine.GOOD; i += 1) {
       notes.push({ player: solo || i % 2 === 0 ? "p1" : "p2", move: RhythmEngine.MOVES[i % 3]!, time: t, resolved: false });
-      t += RhythmEngine.BEAT_MS * (i % 3 === 0 ? 0.5 : 1);
+      t += RhythmEngine.BEAT_MS;
     }
     return notes;
   }
@@ -54,12 +59,12 @@ export class RhythmEngine {
         continue;
       }
       if (!chamber) continue;
-      if (time - chamber.time > 420) {
+      if (time - chamber.time > 600) {
         delete motion.chamber[side];
         continue;
       }
       chamber.peak = Math.max(chamber.peak, speed);
-      if (chamber.peak < 2.8) continue;
+      if (chamber.peak < 2.15) continue;
       // Vertical displacement is relative to the shoulders; the lateral sweep must also extend the arm.
       const up = arm.wristHeight - chamber.y;
       const across = Math.abs(wrist.x - chamber.x) * cameraAspect / f.torsoLen;
@@ -119,6 +124,7 @@ export class Rhythm implements Mode {
   private feedback: Partial<Record<PlayerId, Feedback>> = {};
   private notable: string[] = [];
   private sweat = 0;
+  private reportFeedback?: ModeContext["reportFeedback"];
 
   setup(ctx: ModeContext): void {
     this.width = ctx.width;
@@ -132,6 +138,7 @@ export class Rhythm implements Mode {
     this.feedback = {};
     this.notable = [];
     this.sweat = 0;
+    this.reportFeedback = ctx.reportFeedback;
   }
 
   applyRules(_rules: RuleCard): void {}
@@ -152,11 +159,15 @@ export class Rhythm implements Mode {
       const { judgment, points, detail } = RhythmEngine.hit(this.notes, player, input, this.song, this.solo);
       this.score[player] += points;
       this.flash(player, judgment, detail);
+      if (judgment === "Perfect") this.reportFeedback?.({ player, kind: "rhythm-perfect" });
     }
     for (const note of this.notes) {
       if (note.resolved || this.song - note.time <= RhythmEngine.GOOD) continue;
       note.resolved = true;
       this.flash(note.player, "Miss", `${note.move.toUpperCase()} PASSED`);
+      if (features.some((feature) => feature.player === note.player)) {
+        this.reportFeedback?.({ player: note.player, kind: "rhythm-miss" });
+      }
     }
   }
 
@@ -173,7 +184,7 @@ export class Rhythm implements Mode {
     const h = this.height;
     const top = 91;
     const hit = h * 0.76;
-    const speed = (hit - top) / 1060;
+    const speed = (hit - top) / 2100;
     const laneW = this.solo ? Math.min(375, w * 0.75) : Math.min(240, w * 0.42);
     const zone = RhythmEngine.GOOD * speed;
     const perfect = RhythmEngine.PERFECT * speed;
@@ -206,7 +217,7 @@ export class Rhythm implements Mode {
       ctx.clip();
       const firstBeat = Math.floor((this.song - RhythmEngine.GOOD) / RhythmEngine.BEAT_MS) * RhythmEngine.BEAT_MS;
       ctx.fillStyle = "#2d4449";
-      for (let beat = firstBeat; beat <= this.song + 1300; beat += RhythmEngine.BEAT_MS) {
+      for (let beat = firstBeat; beat <= this.song + 2500; beat += RhythmEngine.BEAT_MS) {
         ctx.fillRect(left, yAt(beat), laneW, 1);
       }
       ctx.fillStyle = "rgba(133,237,246,.19)";
@@ -249,7 +260,9 @@ export class Rhythm implements Mode {
   }
 
   getHud(): Record<string, string | number> {
-    return { p1: this.score.p1, ...(this.solo ? {} : { p2: this.score.p2 }), remaining: Rhythm.DURATION - this.song };
+    const next = this.notes.find((note) => !note.resolved);
+    return { p1: this.score.p1, ...(this.solo ? {} : { p2: this.score.p2 }), remaining: Rhythm.DURATION - this.song,
+      message: next ? `Next: ${this.solo ? "" : `${next.player.toUpperCase()} · `}${next.move.toUpperCase()}` : "Chart complete" };
   }
 
   destroy(): void {}

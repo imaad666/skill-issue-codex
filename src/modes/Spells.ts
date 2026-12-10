@@ -5,10 +5,11 @@ import { CanvasFonts } from "../shell/CanvasFonts";
 import type { Mode, ModeContext, ModeResult } from "./Mode";
 import { SpellTrail, type PathPoint, type SpellGesture } from "./SpellShapes";
 import { SpellEffects } from "./SpellEffects";
+import { DuelMotionArt } from "./DuelMotionArt";
 
 export { SpellTrail, type PathPoint, type SpellGesture } from "./SpellShapes";
 
-type Stroke = { side: BodySide; points: PathPoint[]; torso: number };
+type Stroke = { side: BodySide; points: PathPoint[]; torso: number; lastSeen: number };
 type HandSample = { point: PathPoint; speed: number };
 type PlayerMotion = {
   sample?: PlayerFeatures;
@@ -28,9 +29,10 @@ export class Spells implements Mode {
   readonly split = { type: "soft" as const, marginPct: 0.1 };
 
   private static readonly MAX_HP = 100;
-  private static readonly MAX_STROKE = 3000;
+  private static readonly MAX_STROKE = 4500;
   private static readonly PRACTICE_MS = 45_000;
-  private static readonly PAUSE = 220;
+  private static readonly PAUSE = 300;
+  private static readonly HAND_GAP = 280;
   private static readonly HANDS = ["left", "right"] as const;
   private static readonly PLAYERS = ["p1", "p2"] as const;
   private static readonly COLORS = { p1: "#ff8754", p2: "#d6ff5a" };
@@ -40,6 +42,22 @@ export class Spells implements Mode {
     line: { name: "BOLT", damage: 15, color: "#e5f8a2" },
     zigzag: { name: "BURN", damage: 28, color: "#d5b1ff" },
   };
+
+  static previewMoves(): { gesture: SpellGesture; label: string }[] {
+    return (Object.keys(Spells.SPELLS) as SpellGesture[]).map((gesture) => ({ gesture, label: Spells.SPELLS[gesture].name }));
+  }
+
+  static drawPreview(ctx: CanvasRenderingContext2D, gesture: SpellGesture): void {
+    const { width, height } = ctx.canvas;
+    const { color } = Spells.SPELLS[gesture];
+    const size = Math.min(width, height) * 0.75;
+    DuelMotionArt.stage(ctx, 0, 0, width, height, color);
+    const points = SpellTrail.HINTS[gesture].map(({ x, y }) => ({
+      x: width / 2 + (x - 0.5) * size, y: height / 2 + (y - 0.5) * size,
+    }));
+    SpellEffects.trail(ctx, points, color, 1, true);
+  }
+
   private rules!: RuleCard;
   private width = 640;
   private height = 360;
@@ -89,23 +107,17 @@ export class Spells implements Mode {
       effect = `${guarded ? "BLOCKED " : ""}−${damage} ${this.solo ? "TARGET" : target.toUpperCase()} HP`;
     }
     this.impact[gesture === "circle" ? caster : target] = { color: spell.color, until: this.now + 720, shield: gesture === "circle" };
-    this.motion[caster].feedback = { text: spell.name, until: this.now + 900 };
+    this.motion[caster].feedback = { text: `${spell.name} · ${effect}`, until: this.now + 1300 };
     this.notable.push(`${caster} ${spell.name}: ${effect}`);
   }
 
   private collect(f: PlayerFeatures): SpellGesture | null {
     const m = this.motion[f.player];
     if (m.sample === f) {
-      if (this.now - (m.sampleTime ?? 0) > 160) {
-        m.stroke = undefined;
-        m.hands = {};
-      }
+      if (this.now - (m.sampleTime ?? 0) > Spells.HAND_GAP) this.loseHand(m);
       return null;
     }
-    if (this.now - (m.sampleTime ?? 0) > 160) {
-      m.stroke = undefined;
-      m.hands = {};
-    }
+    if (this.now - (m.sampleTime ?? 0) > Spells.HAND_GAP) this.loseHand(m);
     m.sample = f;
     m.sampleTime = this.now;
     const old = m.hands;
@@ -124,31 +136,37 @@ export class Spells implements Mode {
       for (const side of Spells.HANDS) {
         const hand = m.hands[side];
         const prior = old[side];
-        if (!hand || !prior || hand.speed < 1.35 || hand.speed > 14) continue;
+        if (!hand || !prior || hand.speed < 0.75 || hand.speed > 14) continue;
         if (SpellTrail.distance(prior.point, hand.point) < f.torsoLen * 0.018) continue;
         if (!candidate || hand.speed > m.hands[candidate]!.speed) candidate = side;
       }
-      if (candidate) m.stroke = { side: candidate, points: [old[candidate]!.point, m.hands[candidate]!.point], torso: f.torsoLen };
+      if (candidate) m.stroke = { side: candidate, points: [old[candidate]!.point, m.hands[candidate]!.point],
+        torso: f.torsoLen, lastSeen: this.now };
       return null;
     }
 
     const hand = m.hands[stroke.side];
     const prior = old[stroke.side];
-    if (!hand || !prior || SpellTrail.distance(prior.point, hand.point) > stroke.torso * 0.55) {
-      m.stroke = undefined;
-      m.lockUntil = this.now + Spells.PAUSE;
+    if (!hand) {
+      if (this.now - stroke.lastSeen > Spells.HAND_GAP) this.loseHand(m);
       return null;
     }
     const first = stroke.points[0]!;
     const last = stroke.points[stroke.points.length - 1]!;
-    if (SpellTrail.distance(last, hand.point) >= stroke.torso * 0.042) {
+    if (this.now - stroke.lastSeen > Spells.HAND_GAP ||
+        SpellTrail.distance(prior?.point ?? last, hand.point) > stroke.torso * (prior ? 0.55 : 0.8)) {
+      this.loseHand(m);
+      return null;
+    }
+    stroke.lastSeen = this.now;
+    if (SpellTrail.distance(last, hand.point) >= stroke.torso * 0.063) {
       stroke.points.push(hand.point);
     } else if (this.now - last.t >= Spells.PAUSE) {
       m.stroke = undefined;
       m.echo = { points: stroke.points, until: this.now + 620 };
       const gesture = SpellTrail.recognize(stroke.points, stroke.torso);
       if (gesture) m.lockUntil = this.now + 280;
-      else if (stroke.points.length >= 5) m.feedback = { text: "NO CAST", until: this.now + 720 };
+      else m.feedback = { text: "NO CAST · TRACE BIGGER", until: this.now + 1100 };
       return gesture;
     }
     if (this.now - first.t > Spells.MAX_STROKE || stroke.points.length >= 250) {
@@ -159,6 +177,12 @@ export class Spells implements Mode {
     return null;
   }
 
+  private loseHand(motion: PlayerMotion): void {
+    if (motion.stroke) motion.feedback = { text: "HAND LOST · TRY BETTER LIGHT", until: this.now + 1400 };
+    motion.stroke = undefined;
+    motion.hands = {};
+  }
+
   update(dtMs: number, features: PlayerFeatures[]): void {
     if (this.isFinished()) return;
     this.now = this.solo ? Math.min(this.now + dtMs, Spells.PRACTICE_MS) : this.now + dtMs;
@@ -167,8 +191,8 @@ export class Spells implements Mode {
     for (const player of active) {
       const f = features.find((sample) => sample.player === player);
       if (!f) {
-        this.motion[player].hands = {};
-        this.motion[player].stroke = undefined;
+        const motion = this.motion[player];
+        if (this.now - (motion.sampleTime ?? 0) > Spells.HAND_GAP) this.loseHand(motion);
         continue;
       }
       this.sweat += f.energy;
@@ -320,7 +344,13 @@ export class Spells implements Mode {
     return { winner, scores: { ...this.hp }, notable: this.notable.slice(-6), sweat: Math.round(this.sweat) };
   }
 
-  getHud(): Record<string, string | number> { return { p1hp: this.hp.p1, p2hp: this.hp.p2 }; }
+  getHud(): Record<string, string | number> {
+    const m = this.motion.p1;
+    return { p1hp: this.hp.p1, p2hp: this.hp.p2,
+      ...(this.solo ? { remaining: Spells.PRACTICE_MS - this.now } : {}),
+      message: m.feedback && m.feedback.until > this.now ? m.feedback.text :
+        m.stroke ? "Tracing · hold still to cast" : Object.keys(m.hands).length ? "Trace with one hand" : "Show a wrist to the camera" };
+  }
 
   destroy(): void {}
 }

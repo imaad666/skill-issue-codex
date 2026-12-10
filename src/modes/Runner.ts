@@ -200,7 +200,7 @@ export class Runner implements Mode {
   private static readonly JUMP_MS = 550;
 
   static guideMarkup(): string {
-    return `<div style="display:flex;justify-content:center;gap:1rem;flex-wrap:wrap">${
+    return `<div class="cal-pickups">${
       (Object.keys(PICKUPS) as PickupKind[]).map((kind) =>
         `<figure style="margin:0;text-align:center"><img width="44" height="44" src="${Runner.pickupUrl(kind)}" alt="" style="image-rendering:pixelated;display:block;margin:auto"><figcaption>${PICKUPS[kind].effect}</figcaption></figure>`,
       ).join("")

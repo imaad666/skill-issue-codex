@@ -1,4 +1,3 @@
-import { BRAND } from "../../brand";
 import { AppState } from "../AppState";
 
 export class ResultsScreen {
@@ -21,32 +20,42 @@ export class ResultsScreen {
       : r?.winner === "coop"
         ? "TEAM"
         : r?.winner === "draw"
-          ? "DRAW"
+          ? "Draw"
           : "—";
+    const units = state.modeId === "reps" ? "reps" : state.modeId === "saber" && state.solo ? "damage dealt" :
+      state.modeId === "saber" || state.modeId === "boxing" ? "round wins" :
+      state.modeId === "spells" ? "HP left" : state.modeId === "platformer" ? "metres" : "score";
     root.innerHTML = `
       <section class="screen screen--summary">
-        <h2 class="panel__title">RESULTS</h2>
-        <div class="grid-2">
-          <div class="panel" style="position:relative">
-            ${state.solo ? "" : `<div class="stamp stamp--show">${BRAND}</div>`}
-            <div class="results-profiles">
-              ${ResultsScreen.profileSummary("p1", state)}
-              ${state.solo ? "" : ResultsScreen.profileSummary("p2", state)}
+        <div class="results-layout">
+          <section class="results-board" aria-label="Round scorecard">
+            <header class="results-board__header">
+              <div><h2 class="panel__title">${state.solo ? "Practice results" : "Match results"}</h2><p>${ResultsScreen.escapeHtml(r?.modeName ?? "—")}</p></div>
+              <span>${state.solo ? "Solo" : r?.winner === "coop" ? "Co-op" : r?.winner === "draw" ? "Draw" :
+                r ? `${ResultsScreen.escapeHtml(winner)} wins` : "No result"}</span>
+            </header>
+            <div class="play-score__cards">
+              ${ResultsScreen.profileSummary("p1", state, units)}
+              ${!state.solo ? ResultsScreen.profileSummary("p2", state, state.modeId === "runner" ? "hits" : units) :
+                state.modeId === "spells" ? `<div class="score-card score-card--2"><span class="score-card__label">Target</span>
+                  <strong>${r?.scores.p2 ?? 0}</strong><small>HP left</small></div>` : ""}
             </div>
-            <p style="margin-top:48px">Mode: <strong>${r?.modeName ?? "—"}</strong></p>
-            ${state.solo ? `<p>Practice score: <strong>${r?.scores.p1 ?? 0}</strong></p>` : `<p>Winner: <strong>${ResultsScreen.escapeHtml(winner)}</strong></p>`}
-            <p>Sweat score: <strong>${r?.sweat ?? 0}</strong></p>
-            <p style="color:var(--brand-muted)">${(r?.notable ?? []).join(" · ") || "No notable moments."}</p>
-          </div>
-          ${state.solo ? `<div class="panel"><h3>SOLO TEST</h3><p>Practice rounds do not apply Patch Notes.</p></div>` : `<div class="patch-panel">
+            <footer class="results-board__footer">Sweat score <strong>${r?.sweat ?? 0}</strong></footer>
+          </section>
+          <aside class="results-detail">
+            <section class="mode-notes"><h3>Round highlights</h3>
+              ${r?.notable.length ? `<ul>${r.notable.map((line) => `<li>${ResultsScreen.escapeHtml(line)}</li>`).join("")}</ul>` : "<p>No highlights recorded.</p>"}
+            </section>
+          ${state.solo ? "" : `<section class="mode-notes">
             <div class="patch-panel__badge patch-panel__badge--${
               state.patchBadge === "LIVE" ? "live" : "cached"
             }">${state.patchBadge}</div>
-            <div class="hud__label">Patch Notes — nerfing ${ResultsScreen.escapeHtml(loser)}</div>
-            <pre style="white-space:pre-wrap;margin:0;font-family:var(--font-mono)">${state.patchDiff.join(
+            <h3>${loserPlayer ? `Patch Notes · ${ResultsScreen.escapeHtml(loser)}` : "Patch Notes"}</h3>
+            <pre>${ResultsScreen.escapeHtml(state.patchDiff.join(
               "\n",
-            )}</pre>
-          </div>`}
+            ))}</pre>
+          </section>`}
+          </aside>
         </div>
         <div class="cta-row" style="justify-content:flex-start">
           <button class="btn" data-act="again" type="button">${state.solo ? "Play again" : "Next Round (patched)"}</button>
@@ -60,12 +69,14 @@ export class ResultsScreen {
     root.querySelector('[data-act="title"]')?.addEventListener("click", handlers.title);
   }
 
-  private static profileSummary(player: "p1" | "p2", state: AppState): string {
+  private static profileSummary(player: "p1" | "p2", state: AppState, unit: string): string {
     const profile = state.profiles[player];
     const avatar = profile.selfie
-      ? `<img src="${profile.selfie}" alt="" />`
+      ? `<img src="${ResultsScreen.escapeHtml(profile.selfie)}" alt="" />`
       : `<span class="results-profile__empty">${player.toUpperCase()}</span>`;
-    return `<div class="results-profile">${avatar}<span>${ResultsScreen.escapeHtml(profile.name || player.toUpperCase())}</span></div>`;
+    return `<div class="score-card score-card--${player === "p1" ? 1 : 2}">
+      <div class="results-profile">${avatar}<span>${ResultsScreen.escapeHtml(profile.name || player.toUpperCase())}</span></div>
+      <strong>${state.lastResult?.scores[player] ?? 0}</strong><small>${unit}</small></div>`;
   }
 
   private static escapeHtml(value: string): string {

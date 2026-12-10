@@ -5,6 +5,7 @@ import { RuleCard } from "../patch/RuleCard";
 import { Mode, ModeContext, ModeResult } from "./Mode";
 import { CanvasFonts } from "../shell/CanvasFonts";
 import { ArtPoint, ArtPose, DuelMotionArt } from "./DuelMotionArt";
+import type { MarkerPoint } from "../shell/SaberMarker";
 
 /** Phone top-edge direction from deviceorientation alpha/beta (degrees). */
 export class PhoneAim {
@@ -23,7 +24,7 @@ export class SaberRules {
   static readonly bladeLength = 0.9;
   static readonly swingStartSpeed = 2.5;
   static readonly swingEndSpeed = 1.2;
-  static readonly minSwingTravel = 0.3;
+  static readonly minSwingTravel = 0.72; // Relative to torso length.
   static readonly guardMatchDeg = 30;
   static readonly stunMs = 700;
   static readonly swingCooldownMs = 600;
@@ -230,12 +231,27 @@ export class Saber implements Mode {
   private flashUntil = 0;
   private solo = false;
   private elapsed = 0;
+  private clock = 0;
+  private cameraAspect = 16 / 9;
+  private practiceDamage = 0;
+  private practiceHits = 0;
+  private markerEnabled = false;
+  private marker: Partial<Record<PlayerId, MarkerPoint>> = {};
+  private previousMarker: Partial<Record<PlayerId, MarkerPoint>> = {};
+  private previousFeatures: Partial<Record<PlayerId, PlayerFeatures>> = {};
   private static readonly SOLO_ROUND_MS = 25000;
   private guardActive: Record<PlayerId, boolean> = { p1: false, p2: false };
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
     this.solo = ctx.solo ?? false;
     this.elapsed = 0;
+    this.clock = 0;
+    this.cameraAspect = ctx.cameraAspect ?? 16 / 9;
+    this.practiceDamage = this.practiceHits = 0;
+    this.markerEnabled = false;
+    this.marker = {};
+    this.previousMarker = {};
+    this.previousFeatures = {};
     SaberArt.load();
     this.width = ctx.width;
     this.height = ctx.height;
@@ -285,12 +301,25 @@ export class Saber implements Mode {
     return id === "p1" ? "p2" : "p1";
   }
 
+  setMarkers(enabled: boolean, markers: Partial<Record<PlayerId, MarkerPoint>> = {}): void {
+    if (enabled !== this.markerEnabled) {
+      this.previousMarker = {};
+      for (const f of [this.p1, this.p2]) {
+        f.swinging = false;
+        f.swingFrom = null;
+        f.wrists = null;
+      }
+    }
+    this.markerEnabled = enabled;
+    this.marker = markers;
+  }
+
   update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[], _poses: FramePoses | null): void {
     if (this.finished) return;
     this.elapsed += dtMs;
     const active = this.solo ? features.filter((f) => f.player === "p1") : features;
     this.sweat += active.reduce((s, f) => s + f.energy, 0);
-    const now = performance.now();
+    const now = this.clock += dtMs;
     const observed = active.filter((f) => f.limbDirections[8] && (f.arms.left || f.arms.right));
 
     const committed: PlayerId[] = [];
@@ -301,6 +330,8 @@ export class Saber implements Mode {
         (tracked.armsCrossed || events.some((e) => e.player === id && e.type === "block"));
       f.lean = tracked?.lean ?? 0;
       if (!tracked) {
+        delete this.previousFeatures[id];
+        delete this.previousMarker[id];
         f.wrists = null;
         f.swinging = false;
         f.swingFrom = null;
@@ -316,6 +347,8 @@ export class Saber implements Mode {
 
     for (const f of observed) {
       const self = this.fighter(f.player);
+      if (this.previousFeatures[f.player] === f) continue;
+      this.previousFeatures[f.player] = f;
       const previous = self.wrists;
       self.wrists = { left: f.leftWrist, right: f.rightWrist };
       if (now < self.stunnedUntil || (self.swinging && !f.arms[self.hand])) {
@@ -323,15 +356,35 @@ export class Saber implements Mode {
         self.swingFrom = null;
         continue;
       }
-      if (!self.swinging) {
+      const marker = this.marker[f.player];
+      const priorMarker = this.previousMarker[f.player];
+      if (this.markerEnabled && f.player === "p1") {
+        if (!marker || !priorMarker || marker.hand !== priorMarker.hand || marker.at - priorMarker.at > 250) {
+          this.previousMarker[f.player] = marker;
+          self.swinging = false;
+          self.swingFrom = null;
+          if (marker) {
+            self.tip = marker.point;
+            self.wrists[marker.hand] = marker.point;
+          }
+          continue;
+        }
+        if (marker.at <= priorMarker.at) continue;
+        this.previousMarker[f.player] = marker;
+        self.hand = marker.hand;
+        self.wrists[self.hand] = marker.point;
+      } else if (!self.swinging) {
         if (!f.arms[self.hand]) self.hand = self.hand === "left" ? "right" : "left";
         else if (Math.abs(f.leftWristSpeed - f.rightWristSpeed) > 0.15) {
           self.hand = f.leftWristSpeed > f.rightWristSpeed ? "left" : "right";
         }
       }
-      const tipSpeed = self.hand === "left" ? f.leftWristSpeed : f.rightWristSpeed;
       const tip = self.wrists[self.hand];
-      const dir = self.hand === "left" ? f.leftWristDir : f.rightWristDir;
+      const dir = marker && priorMarker ? { x: tip.x - priorMarker.point.x, y: tip.y - priorMarker.point.y }
+        : self.hand === "left" ? f.leftWristDir : f.rightWristDir;
+      const tipSpeed = marker && priorMarker
+        ? Math.hypot(dir.x * this.cameraAspect, dir.y) * 1000 / ((marker.at - priorMarker.at) * f.torsoLen)
+        : self.hand === "left" ? f.leftWristSpeed : f.rightWristSpeed;
       if (tipSpeed > SaberRules.swingEndSpeed) {
         const magnitude = Math.hypot(dir.x, dir.y);
         if (magnitude > 0) self.aim = { x: -dir.x / magnitude, y: dir.y / magnitude };
@@ -359,7 +412,7 @@ export class Saber implements Mode {
         if (self.swingFrom) {
           self.swingReach = Math.max(
             self.swingReach,
-            Math.hypot(tip.x - self.swingFrom.x, tip.y - self.swingFrom.y),
+            Math.hypot((tip.x - self.swingFrom.x) * this.cameraAspect, tip.y - self.swingFrom.y) / f.torsoLen,
           );
         }
         if (tipSpeed < SaberRules.swingEndSpeed) {
@@ -420,6 +473,10 @@ export class Saber implements Mode {
 
     let dmg = SaberRules.damage;
     if (this.rules.target === attacker) dmg *= this.rules.damageMultiplier;
+    if (practiceTarget) {
+      this.practiceDamage += Math.min(def.hp, dmg);
+      this.practiceHits++;
+    }
     def.hp = Math.max(0, def.hp - dmg);
     def.hitAt = now;
     this.flash = `HIT  −${Math.round(dmg)}`;
@@ -434,7 +491,7 @@ export class Saber implements Mode {
       this.finished = true;
       this.result = {
         winner: this.p1.wins === this.p2.wins ? "draw" : this.p1.wins > this.p2.wins ? "p1" : "p2",
-        scores: { p1: this.p1.wins, p2: this.p2.wins },
+        scores: this.scores(),
         notable: this.notable.slice(-6),
         sweat: Math.round(this.sweat),
       };
@@ -450,13 +507,13 @@ export class Saber implements Mode {
     this.p2.wins = w2;
     this.guardActive = { p1: false, p2: false };
     this.flash = `ROUND ${this.round}`;
-    this.flashUntil = performance.now() + 800;
+    this.flashUntil = this.clock + 800;
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
     const w = this.width;
     const h = this.height;
-    const now = performance.now();
+    const now = this.clock;
     ctx.save();
     ctx.fillStyle = "#11151a";
     ctx.fillRect(0, 0, w, 66);
@@ -520,11 +577,15 @@ export class Saber implements Mode {
     return (
       this.result ?? {
         winner: "draw",
-        scores: { p1: this.p1.wins, p2: this.p2.wins },
-        notable: [],
+        scores: this.scores(),
+        notable: this.notable.slice(-6),
         sweat: Math.round(this.sweat),
       }
     );
+  }
+
+  private scores(): Record<PlayerId, number> {
+    return this.solo ? { p1: Math.round(this.practiceDamage), p2: 0 } : { p1: this.p1.wins, p2: this.p2.wins };
   }
 
   getHud(): Record<string, string | number> {
@@ -532,6 +593,12 @@ export class Saber implements Mode {
       p1hp: Math.round(this.p1.hp),
       p2hp: Math.round(this.p2.hp),
       round: this.round,
+      ...(this.solo ? { remaining: Saber.SOLO_ROUND_MS - this.elapsed } : {}),
+      message: [
+        this.markerEnabled ? this.marker.p1 ? "Phone tracked" : "Looking for phone screen" : "",
+        this.clock < this.flashUntil ? this.flash : "",
+        this.solo ? `${this.practiceHits} ${this.practiceHits === 1 ? "hit" : "hits"} · ${Math.round(this.practiceDamage)} damage` : "",
+      ].filter(Boolean).join(" · "),
     };
   }
 

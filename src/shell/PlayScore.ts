@@ -2,32 +2,24 @@ import { Mode, ModeId } from "../modes/Mode";
 
 /** Formats the centred play-screen score from mode HUD — no game logic. */
 export class PlayScore {
-  static mainLine(mode: Mode, hud: Record<string, string | number>, solo = false): string {
-    if (solo) return String(hud.p2hp ?? hud.p1reps ?? hud.p1dist ?? hud.p1tell ?? hud.p1 ?? hud.distance ?? hud.score ?? "—");
-    const n = (k: string) => {
-      const v = hud[k];
-      return typeof v === "number" ? v : Number(v);
-    };
-    const has = (...keys: string[]) => keys.every((k) => hud[k] !== undefined);
-
-    if (has("p1hp", "p2hp")) return `${hud.p1hp} : ${hud.p2hp}`;
-    if (has("p1wins", "p2wins")) return `${hud.p1wins} : ${hud.p2wins}`;
-    if (has("p1reps", "p2reps")) return `${hud.p1reps} : ${hud.p2reps}`;
-    if (has("p1dist", "p2dist")) return `${String(hud.p1dist).replace(/ m$/, "")} : ${String(hud.p2dist).replace(/ m$/, "")}`;
-    if (has("p1", "p2") && typeof hud.p1 === "number") return `${hud.p1} : ${hud.p2}`;
-    if (has("p1tell", "p2tell")) return `${hud.p1tell} : ${hud.p2tell}`;
-    if (has("distance", "hits")) return `${hud.distance} : ${hud.hits}`;
-    if (has("score")) return String(hud.score);
-
-    const p1 = n("p1");
-    const p2 = n("p2");
-    if (!Number.isNaN(p1) && !Number.isNaN(p2)) return `${p1} : ${p2}`;
-    return mode.name.toUpperCase();
+  static cards(mode: Mode, hud: Record<string, string | number>, solo: boolean): { label: string; value: string; unit: string; fill?: number }[] {
+    const hp = typeof hud.p1hp === "number" && typeof hud.p2hp === "number";
+    const unit = hp ? "HP" : hud.p1reps !== undefined ? "reps" : hud.p1wins !== undefined ? "wins" :
+      hud.p1dist !== undefined || hud.distance !== undefined ? "metres" : mode.id === "rhythm" ? "pts" : "";
+    if (!hp && hud.score !== undefined && hud.p1 === undefined && hud.p1reps === undefined && hud.p1dist === undefined && hud.p1tell === undefined) {
+      return [{ label: solo ? "Practice" : "Team", value: String(hud.score), unit: "pts" }];
+    }
+    return (solo && !hp ? ["p1"] as const : ["p1", "p2"] as const).map((player) => ({
+      label: solo && player === "p2" ? "Target" : player.toUpperCase(),
+      value: PlayScore.panelValue(player, hud).replace(/ m$/, ""),
+      unit: player === "p2" && hud.hits !== undefined && !hp ? "casts" : unit,
+      fill: PlayScore.panelFill(player, hud, mode.id) ?? undefined,
+    }));
   }
 
   static metaLine(hud: Record<string, string | number>, solo = false): string {
     const bits: string[] = [];
-    if (solo) bits.push(hud.p2hp !== undefined ? "TARGET HP" : "SOLO TEST");
+    if (solo) bits.push("SOLO TEST");
     if (!solo && hud.p1dist !== undefined) bits.push("METRES");
     if (!solo && hud.distance !== undefined && hud.hits !== undefined) bits.push("RUN · CASTS");
     if (hud.score !== undefined) bits.push(solo ? "SCORE" : "TEAM SCORE");

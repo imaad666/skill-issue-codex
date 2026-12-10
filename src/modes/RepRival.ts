@@ -18,7 +18,7 @@ export class ExerciseMenu {
   ];
 }
 
-class ExerciseDemo {
+export class ExerciseDemo {
   private static readonly STAND: ArtPose = {
     head: [0, -117], neck: [0, -98], waist: [0, -54],
     arms: [[[13, -96], [19, -71], [21, -49]], [[-13, -96], [-19, -71], [-21, -49]]],
@@ -76,19 +76,19 @@ class ExerciseDemo {
     },
   };
 
-  static draw(ctx: CanvasRenderingContext2D, id: ExerciseId, x: number, y: number, w: number, h: number): void {
+  static draw(ctx: CanvasRenderingContext2D, id: ExerciseId, x: number, y: number, w: number, h: number, preview = false): void {
     const time = performance.now() / (id === "air_punch" ? 750 : id === "high_knees" ? 870 : 1560);
     const demo = ExerciseDemo.POSES[id];
-    const moving = !DuelMotionArt.reduced();
+    const moving = !preview && !DuelMotionArt.reduced();
     const phase = moving ? ((1 - Math.cos(time * 2 * Math.PI)) / 2) ** (id === "air_punch" ? 2.4 : 0.72) : 1;
     const flip = moving && demo.mirror && Math.floor(time) % 2 ? -1 : 1;
     DuelMotionArt.stage(ctx, x, y, w, h, "#c8ff91");
-    const scale = Math.min(w / 274, (h - 66) / 158);
+    const scale = Math.min(w / 274, (h - (preview ? 36 : 66)) / 158);
     ctx.save();
-    ctx.translate(x + w / 2, y + h - 51);
+    ctx.translate(x + w / 2, y + h - (preview ? 26 : 51));
     ctx.scale(scale * flip, scale);
     DuelMotionArt.line(ctx, "#576574", 1, [-97, 7], [97, 7]);
-    if (moving && phase > 0.27) {
+    if (preview || (moving && phase > 0.27)) {
       ctx.globalAlpha = 0.20 * phase;
       DuelMotionArt.fighter(ctx, demo.ready, "#f4f4f0", "training");
       ctx.globalAlpha = 1;
@@ -103,6 +103,7 @@ class ExerciseDemo {
     DuelMotionArt.polygon(ctx, "#c8ff91", end, tip(0.61), tip(-0.61));
     if (id === "air_punch" && phase > 0.78) DuelMotionArt.burst(ctx, 84, -94, 19, 1 - phase, "#ffb754");
     ctx.restore();
+    if (preview) return;
     const label = ExerciseMenu.ALL.find((move) => move.id === id)?.label ?? id;
     DuelMotionArt.label(ctx, label.toUpperCase(), x + w / 2, y + h - 15, "#c8ff91");
   }
@@ -133,7 +134,7 @@ export class RepRival implements Mode {
   private soloElapsed = 0;
   private soloIndex = 0;
   private soloSetReps = 0;
-  private static readonly SET_MS = 15000;
+  static readonly SET_MS = 15000;
 
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
@@ -318,7 +319,8 @@ export class RepRival implements Mode {
   }
 
   getHud(): Record<string, string | number> {
-    return { exercise: this.label(), p1reps: this.reps.p1, p2reps: this.reps.p2, message: this.message };
+    return { exercise: this.label(), p1reps: this.reps.p1, p2reps: this.reps.p2, message: this.message,
+      ...(this.solo ? { set: this.soloIndex + 1, remaining: this.finished ? 0 : RepRival.SET_MS - this.soloElapsed % RepRival.SET_MS } : {}) };
   }
 
   destroy(): void {}

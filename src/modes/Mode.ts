@@ -6,7 +6,7 @@ import { RuleCard } from "../patch/RuleCard";
 export type ModeId =
   | "boxing"
   | "reps"
-  | "mirror"
+  | "just-dance"
   | "rhythm"
   | "saber"
   | "platformer"
@@ -23,6 +23,11 @@ export interface ModeResult {
   sweat: number;
 }
 
+export interface GameFeedback {
+  player: PlayerId;
+  kind: "boxing-hit" | "boxing-block" | "boxing-dodge" | "rhythm-perfect" | "rhythm-miss";
+}
+
 export interface ModeContext {
   width: number;
   height: number;
@@ -31,6 +36,7 @@ export interface ModeContext {
   solo?: boolean;
   danceRoutine?: number;
   cameraAspect?: number;
+  reportFeedback?: (feedback: GameFeedback) => void;
 }
 
 export interface Mode {
@@ -46,6 +52,7 @@ export interface Mode {
     features: PlayerFeatures[],
     events: PoseEvent[],
     poses: FramePoses | null,
+    sampleAgeMs?: number,
   ): void;
   draw(ctx: CanvasRenderingContext2D): void;
   isFinished(): boolean;

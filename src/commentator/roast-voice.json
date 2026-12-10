@@ -1,0 +1,170 @@
+{
+  "english/boxing-hit/p1": {
+    "offset": 0,
+    "duration": 1.272108843537415
+  },
+  "english/boxing-hit/p2": {
+    "offset": 1.3621315192743764,
+    "duration": 1.2742403628117913
+  },
+  "english/boxing-block/p1": {
+    "offset": 2.7263945578231294,
+    "duration": 1.9174603174603175
+  },
+  "english/boxing-block/p2": {
+    "offset": 4.7338775510204085,
+    "duration": 1.9197278911564626
+  },
+  "english/boxing-dodge/p1": {
+    "offset": 6.743628117913832,
+    "duration": 1.7868480725623583
+  },
+  "english/boxing-dodge/p2": {
+    "offset": 8.620498866213152,
+    "duration": 1.7889795918367346
+  },
+  "english/rhythm-perfect/p1": {
+    "offset": 10.499501133786849,
+    "duration": 1.8775510204081634
+  },
+  "english/rhythm-perfect/p2": {
+    "offset": 12.467074829931972,
+    "duration": 1.88
+  },
+  "english/rhythm-miss/p1": {
+    "offset": 14.437097505668934,
+    "duration": 1.5203628117913832
+  },
+  "english/rhythm-miss/p2": {
+    "offset": 16.047482993197278,
+    "duration": 1.5222222222222221
+  },
+  "english/result/p1": {
+    "offset": 17.659727891156464,
+    "duration": 2.6844444444444444
+  },
+  "english/result/p2": {
+    "offset": 20.43419501133787,
+    "duration": 2.6919727891156464
+  },
+  "english/result/draw": {
+    "offset": 23.216190476190476,
+    "duration": 2.1983219954648527
+  },
+  "english/result/coop": {
+    "offset": 25.50453514739229,
+    "duration": 1.9466666666666668
+  },
+  "hinglish/boxing-hit/p1": {
+    "offset": 27.54122448979592,
+    "duration": 1.4810884353741496
+  },
+  "hinglish/boxing-hit/p2": {
+    "offset": 29.11233560090703,
+    "duration": 1.5182312925170067
+  },
+  "hinglish/boxing-block/p1": {
+    "offset": 30.720589569160996,
+    "duration": 1.9906122448979593
+  },
+  "hinglish/boxing-block/p2": {
+    "offset": 32.80122448979592,
+    "duration": 1.9932426303854875
+  },
+  "hinglish/boxing-dodge/p1": {
+    "offset": 34.88448979591837,
+    "duration": 1.57578231292517
+  },
+  "hinglish/boxing-dodge/p2": {
+    "offset": 36.5502947845805,
+    "duration": 1.5780498866213153
+  },
+  "hinglish/rhythm-perfect/p1": {
+    "offset": 38.21836734693878,
+    "duration": 1.4808163265306122
+  },
+  "hinglish/rhythm-perfect/p2": {
+    "offset": 39.789206349206346,
+    "duration": 1.4831746031746031
+  },
+  "hinglish/rhythm-miss/p1": {
+    "offset": 41.36240362811792,
+    "duration": 1.5574603174603174
+  },
+  "hinglish/rhythm-miss/p2": {
+    "offset": 43.00988662131519,
+    "duration": 1.5602267573696145
+  },
+  "hinglish/result/p1": {
+    "offset": 44.66013605442177,
+    "duration": 2.557823129251701
+  },
+  "hinglish/result/p2": {
+    "offset": 47.30798185941043,
+    "duration": 2.541315192743764
+  },
+  "hinglish/result/draw": {
+    "offset": 49.93931972789115,
+    "duration": 1.5515192743764172
+  },
+  "hinglish/result/coop": {
+    "offset": 51.58086167800454,
+    "duration": 1.8291609977324264
+  },
+  "manglish/boxing-hit/p1": {
+    "offset": 53.50004535147392,
+    "duration": 1.520544217687075
+  },
+  "manglish/boxing-hit/p2": {
+    "offset": 55.11061224489796,
+    "duration": 1.5575963718820862
+  },
+  "manglish/boxing-block/p1": {
+    "offset": 56.75823129251701,
+    "duration": 1.7560090702947846
+  },
+  "manglish/boxing-block/p2": {
+    "offset": 58.60426303854875,
+    "duration": 1.7582766439909296
+  },
+  "manglish/boxing-dodge/p1": {
+    "offset": 60.452562358276644,
+    "duration": 1.9326530612244899
+  },
+  "manglish/boxing-dodge/p2": {
+    "offset": 62.4752380952381,
+    "duration": 1.934829931972789
+  },
+  "manglish/rhythm-perfect/p1": {
+    "offset": 64.50009070294784,
+    "duration": 1.7297052154195012
+  },
+  "manglish/rhythm-perfect/p2": {
+    "offset": 66.3198185941043,
+    "duration": 1.7317913832199547
+  },
+  "manglish/rhythm-miss/p1": {
+    "offset": 68.14163265306122,
+    "duration": 1.5881632653061224
+  },
+  "manglish/rhythm-miss/p2": {
+    "offset": 69.8198185941043,
+    "duration": 1.590249433106576
+  },
+  "manglish/result/p1": {
+    "offset": 71.50009070294784,
+    "duration": 2.446394557823129
+  },
+  "manglish/result/p2": {
+    "offset": 74.03650793650793,
+    "duration": 2.4614965986394557
+  },
+  "manglish/result/draw": {
+    "offset": 76.58802721088435,
+    "duration": 1.5527891156462585
+  },
+  "manglish/result/coop": {
+    "offset": 78.23083900226757,
+    "duration": 1.660408163265306
+  }
+}

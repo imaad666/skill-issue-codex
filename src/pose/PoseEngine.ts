@@ -1,15 +1,15 @@
 import {
   FilesetResolver,
-  GestureRecognizer,
   PoseLandmarker,
-  type GestureRecognizerResult,
   type PoseLandmarkerResult,
 } from "@mediapipe/tasks-vision";
 import { DebugGate } from "./DebugGate";
+import type { ModeId } from "../modes/Mode";
 import { EventLayer, PoseEvent } from "./EventLayer";
 import { FeatureExtractor, PlayerFeatures } from "./Features";
 import { SplitConfig, SplitLayout } from "./SplitConfig";
 import { SyntheticFeed } from "./SyntheticFeed";
+import { TrackingProfile } from "./TrackingProfile";
 import { FramePoses, Landmark, PlayerId, PoseIndex } from "./types";
 
 export type PoseSourceMode = "camera" | "synthetic";
@@ -21,7 +21,6 @@ export interface PoseEngineSnapshot {
   ready: boolean;
   error: string | null;
   source: PoseSourceMode;
-  thumbsUp: Record<PlayerId, boolean>;
   visible: Record<PlayerId, boolean>;
   framing: Record<PlayerId, "detected" | "missing" | "step-back">;
 }
@@ -31,16 +30,14 @@ const DEFAULT_SPLIT: SplitConfig = { type: "hard", marginPct: 0.05 };
 export class PoseEngine {
   private poseP1: PoseLandmarker | null = null;
   private poseP2: PoseLandmarker | null = null;
-  private gestureP1: GestureRecognizer | null = null;
-  private gestureP2: GestureRecognizer | null = null;
   private video: HTMLVideoElement | null = null;
   private stream: MediaStream | null = null;
   private cropP1: HTMLCanvasElement | null = null;
   private cropP2: HTMLCanvasElement | null = null;
   private raf = 0;
   private lastVideoTime = -1;
-  private lastGestureTime = -Infinity;
-  private gesturesEnabled = false;
+  private portraitFocus: Partial<Record<PlayerId, { x: number; at: number }>> = {};
+  private calibration = false;
   private cameraRequest = 0;
   private modelError: string | null = null;
   private modelSolo: boolean | null = null;
@@ -51,6 +48,7 @@ export class PoseEngine {
   private readonly synthetic = new SyntheticFeed();
   private source: PoseSourceMode = "camera";
   private split: SplitConfig = DEFAULT_SPLIT;
+  private modeId: ModeId = "boxing";
   private snapshot: PoseEngineSnapshot = {
     poses: null,
     features: [],
@@ -58,7 +56,6 @@ export class PoseEngine {
     ready: false,
     error: null,
     source: "camera",
-    thumbsUp: { p1: false, p2: false },
     visible: { p1: false, p2: false },
     framing: { p1: "missing", p2: "missing" },
   };
@@ -78,18 +75,17 @@ export class PoseEngine {
     return this.recentEvents;
   }
 
-  setSplit(split: SplitConfig): void {
+  setSplit(split: SplitConfig, modeId: ModeId): void {
     this.split = split;
+    this.modeId = modeId;
   }
 
   setSolo(solo: boolean): void {
     this.solo = solo;
   }
 
-  setGesturesEnabled(enabled: boolean): void {
-    this.gesturesEnabled = enabled;
-    this.lastGestureTime = -Infinity;
-    this.snapshot = { ...this.snapshot, thumbsUp: { p1: false, p2: false } };
+  setCalibration(enabled: boolean): void {
+    this.calibration = enabled;
   }
 
   setSyntheticStyle(style: "fighter" | "squatter" | "mirroring"): void {
@@ -111,13 +107,6 @@ export class PoseEngine {
         };
         this.poseP1 = await PoseLandmarker.createFromOptions(vision, poseOpts);
         if (!solo) this.poseP2 = await PoseLandmarker.createFromOptions(vision, poseOpts);
-        const gestureOpts = {
-          baseOptions: { modelAssetPath: `${assets}gesture_recognizer.task`, delegate },
-          runningMode: "VIDEO" as const,
-          numHands: 2,
-        };
-        this.gestureP1 = await GestureRecognizer.createFromOptions(vision, gestureOpts);
-        if (!solo) this.gestureP2 = await GestureRecognizer.createFromOptions(vision, gestureOpts);
       };
       try {
         await createModels("GPU");
@@ -238,10 +227,7 @@ export class PoseEngine {
   private closeModels(): void {
     this.poseP1?.close();
     this.poseP2?.close();
-    this.gestureP1?.close();
-    this.gestureP2?.close();
     this.poseP1 = this.poseP2 = null;
-    this.gestureP1 = this.gestureP2 = null;
     this.modelSolo = null;
   }
 
@@ -258,14 +244,13 @@ export class PoseEngine {
     this.snapshot = {
       ...this.snapshot, source: "camera", poses: null, events: [], features: [],
       error, visible: { p1: false, p2: false },
-      framing: { p1: "missing", p2: "missing" }, thumbsUp: { p1: false, p2: false },
+      framing: { p1: "missing", p2: "missing" },
     };
   }
 
   private tick(): void {
     const now = performance.now();
     let poses: FramePoses;
-    let thumbsUp: Record<PlayerId, boolean> = { p1: false, p2: false };
     let visible: Record<PlayerId, boolean> = { p1: false, p2: false };
     let framing: PoseEngineSnapshot["framing"] = { p1: "missing", p2: "missing" };
 
@@ -282,7 +267,7 @@ export class PoseEngine {
       this.lastVideoTime = this.video!.currentTime;
       try {
         const framed = this.detectSplit(now);
-        ({ poses, thumbsUp, visible, framing } = framed);
+        ({ poses, visible, framing } = framed);
       } catch {
         this.stopCamera();
         this.snapshot = { ...this.snapshot, error: "Tracking stopped. Reopen the camera to try again." };
@@ -293,7 +278,6 @@ export class PoseEngine {
       if (this.solo) poses.players = poses.players.filter((p) => p.player === "p1");
       visible = { p1: true, p2: !this.solo };
       framing = { p1: "detected", p2: this.solo ? "missing" : "detected" };
-      thumbsUp = { p1: false, p2: false };
     } else {
       poses = { timestampMs: now, players: [], source: "camera" };
     }
@@ -322,7 +306,6 @@ export class PoseEngine {
       ready: this.snapshot.ready,
       error: this.snapshot.error,
       source: this.source,
-      thumbsUp,
       visible,
       framing,
     };
@@ -330,25 +313,19 @@ export class PoseEngine {
 
   private detectSplit(timestampMs: number): {
     poses: FramePoses;
-    thumbsUp: Record<PlayerId, boolean>;
     visible: Record<PlayerId, boolean>;
     framing: PoseEngineSnapshot["framing"];
   } {
     const video = this.video!;
     const vw = video.videoWidth || 640;
     const vh = video.videoHeight || 480;
-    const thumbsUp: Record<PlayerId, boolean> = { p1: false, p2: false };
     const visible: Record<PlayerId, boolean> = { p1: false, p2: false };
     const framing: PoseEngineSnapshot["framing"] = { p1: "missing", p2: "missing" };
     const players: FramePoses["players"] = [];
-    const readGestures = this.gesturesEnabled && timestampMs - this.lastGestureTime >= 80;
-    if (readGestures) this.lastGestureTime = timestampMs;
-
     for (const player of this.solo ? ["p1"] as const : ["p1", "p2"] as const) {
       const win = this.solo ? SplitLayout.fullWindow() : SplitLayout.cameraWindow(player, this.split);
       const canvas = player === "p1" ? this.cropP1! : this.cropP2!;
       const landmarker = player === "p1" ? this.poseP1! : this.poseP2!;
-      const gesturer = player === "p1" ? this.gestureP1 : this.gestureP2;
 
       const sx = Math.round(win.x0 * vw);
       const sw = Math.max(1, Math.round(win.x1 * vw) - sx);
@@ -374,13 +351,20 @@ export class PoseEngine {
         const rh = remapped[PoseIndex.RIGHT_HIP] ?? { x: 0.5, y: 0.5, z: 0 };
         const hipX = (lh.x + rh.x) / 2;
         const half = SplitLayout.displayWindow(player, this.solo);
-        const torso = [PoseIndex.LEFT_SHOULDER, PoseIndex.RIGHT_SHOULDER, PoseIndex.LEFT_HIP, PoseIndex.RIGHT_HIP];
-        const inFrame = (index: number) => {
-          const p = remapped[index];
-          return !!p && (p.visibility ?? 0) >= 0.55 && p.x >= crop.x0 && p.x <= crop.x1 && p.y >= 0 && p.y <= 1;
-        };
-        const required = this.gesturesEnabled ? [...torso, PoseIndex.LEFT_ANKLE, PoseIndex.RIGHT_ANKLE] : torso;
-        visible[player] = hipX > half.x0 && hipX < half.x1 && required.every(inFrame);
+        const assigned = hipX > half.x0 && hipX < half.x1;
+        if (assigned && TrackingProfile.fitsFrame(this.modeId, remapped, crop, false)) {
+          const previous = this.portraitFocus[player];
+          const elapsed = previous ? timestampMs - previous.at : Infinity;
+          const x = previous && elapsed < 300
+            ? previous.x + (hipX - previous.x) * (1 - Math.exp(-elapsed / 85))
+            : hipX;
+          this.portraitFocus[player] = { x, at: timestampMs };
+        }
+        const cameraCenterX = this.portraitFocus[player]?.x;
+        const portrait = this.calibration ? SplitLayout.portraitWindow(player, vw, vh, this.solo, cameraCenterX) : crop;
+        const framingWindow = { x0: Math.max(crop.x0, portrait.x0), x1: Math.min(crop.x1, portrait.x1) };
+        visible[player] = assigned &&
+          TrackingProfile.fitsFrame(this.modeId, remapped, framingWindow, this.calibration);
         framing[player] = visible[player] ? "detected" : "step-back";
         players.push({
           player,
@@ -389,21 +373,13 @@ export class PoseEngine {
         });
       }
 
-      if (gesturer && visible[player] && readGestures) {
-        try {
-          const g = gesturer.recognizeForVideo(canvas, timestampMs);
-          thumbsUp[player] = PoseEngine.hasThumbUp(g, crop, SplitLayout.displayWindow(player, this.solo));
-        } catch {
-          // Gesture model can throw on empty frames; ignore.
-        }
-      } else if (visible[player] && this.gesturesEnabled && !readGestures) {
-        thumbsUp[player] = this.snapshot.thumbsUp[player];
-      }
     }
 
     return {
-      poses: { timestampMs, players, source: "camera" },
-      thumbsUp,
+      poses: {
+        timestampMs, players, source: "camera",
+        cameraCenters: { p1: this.portraitFocus.p1?.x, p2: this.portraitFocus.p2?.x },
+      },
       visible,
       framing,
     };
@@ -419,21 +395,8 @@ export class PoseEngine {
     return raw ?? null;
   }
 
-  private static hasThumbUp(
-    result: GestureRecognizerResult,
-    crop: ReturnType<typeof SplitLayout.displayWindow>,
-    half: ReturnType<typeof SplitLayout.displayWindow>,
-  ): boolean {
-    return result.gestures.some((hand, i) => {
-      const palm = result.landmarks[i]?.[9];
-      if (!palm) return false;
-      const x = SplitLayout.remapX(palm.x, crop);
-      return x >= half.x0 && x < half.x1 &&
-        hand.some((g) => g.categoryName === "Thumb_Up" && g.score > 0.5);
-    });
-  }
-
   resetSession(): void {
+    this.portraitFocus = {};
     this.features.reset();
     this.events.reset();
     this.recentEvents = [];

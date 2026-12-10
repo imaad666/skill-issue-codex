@@ -151,10 +151,12 @@ export class FistFight implements Mode {
   private notable: string[] = [];
   private sweat = 0;
   private legalAnnounce = "";
+  private reportFeedback?: ModeContext["reportFeedback"];
 
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
     this.solo = ctx.solo ?? false;
+    this.reportFeedback = ctx.reportFeedback;
     this.roundTimeMs = this.solo ? 25000 : 45000;
     this.p1 = FistFight.fresh();
     this.p2 = FistFight.fresh();
@@ -270,6 +272,7 @@ export class FistFight implements Mode {
     const def = this.fighter(defenderId);
     if (def.dodgeUntil > now) {
       this.showFlash(`${defenderId.toUpperCase()} DODGED`, "info", now);
+      this.reportFeedback?.({ player: defenderId, kind: "boxing-dodge" });
       return;
     }
     const base =
@@ -283,6 +286,9 @@ export class FistFight implements Mode {
     const defenderLabel = this.solo ? "TARGET" : defenderId.toUpperCase();
     this.showFlash(`${defenderLabel} ${guarded ? "BLOCKED" : "HIT"} −${dmg.toFixed(0)}`,
       guarded ? "guard" : "hit", now);
+    if (!this.solo || defenderId === "p1") {
+      this.reportFeedback?.({ player: defenderId, kind: guarded ? "boxing-block" : "boxing-hit" });
+    }
     this.notable.push(`${attacker} cracked ${defenderId}`);
   }
 
