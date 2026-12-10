@@ -8,7 +8,6 @@ import rhythmGlyph from "../../assets/modes/rhythm.svg?raw";
 import saberGlyph from "../../assets/modes/saber.svg?raw";
 import platformerGlyph from "../../assets/modes/platformer.svg?raw";
 import runnerGlyph from "../../assets/modes/runner.svg?raw";
-import spellsGlyph from "../../assets/modes/spells.svg?raw";
 import freezeGlyph from "../../assets/modes/freeze.svg?raw";
 import poseGlyph from "../../assets/modes/pose.svg?raw";
 import keysGlyph from "../../assets/modes/keys.svg?raw";
@@ -21,7 +20,6 @@ const MOVES: Partial<Record<ModeId, string>> = {
   saber: "SWING / BLOCK / PAIR",
   platformer: "LEAN / JUMP / LAND",
   runner: "RUN / DODGE / SABOTAGE",
-  spells: "DRAW / MATCH / CAST",
   freeze: "HOLD / HIDE / OUTLAST",
   pose: "POSE / HOLD / SCORE",
   keys: "GESTURE / MAP / PLAY",
@@ -35,7 +33,6 @@ const PLAYERS: Partial<Record<ModeId, string>> = {
   saber: "2 PLAYERS · DUEL",
   platformer: "2 PLAYERS · CO-OP",
   runner: "2 PLAYERS · ASYMMETRIC",
-  spells: "2 PLAYERS · DUEL",
   freeze: "2 PLAYERS · VERSUS",
   pose: "2 PLAYERS · SHOWDOWN",
   keys: "2 PLAYERS · ARCADE",
@@ -56,7 +53,6 @@ export class ModeSelectScreen {
       saber: saberGlyph,
       platformer: platformerGlyph,
       runner: runnerGlyph,
-      spells: spellsGlyph,
       freeze: freezeGlyph,
       pose: poseGlyph,
       keys: keysGlyph,

@@ -11,7 +11,7 @@ export class TitleScreen {
           </div>
           <div class="title-box title-copy">
             <p class="hero-tag">${TAGLINE}</p>
-            <p class="title-description">A body-powered arcade. Eleven games. Lose the round and the next one gets patched.</p>
+            <p class="title-description">A body-powered arcade. Lose the round and the next one gets patched.</p>
           </div>
           <div class="title-box title-actions">
             <div class="cta-row">

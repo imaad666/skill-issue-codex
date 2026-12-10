@@ -49,7 +49,6 @@ export class TrackingProfile {
     saber: { label: "UPPER BODY", joints: UPPER_BODY },
     platformer: { label: "LEGS + TORSO", joints: LOWER_BODY },
     runner: { label: "FULL BODY", joints: FULL_BODY },
-    spells: { label: "UPPER BODY", joints: UPPER_BODY },
     freeze: { label: "FULL BODY", joints: FULL_BODY },
     pose: { label: "FULL BODY", joints: FULL_BODY },
     keys: { label: "FULL BODY", joints: FULL_BODY },

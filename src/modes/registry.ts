@@ -9,7 +9,6 @@ import { RepRival } from "./RepRival";
 import { Rhythm } from "./Rhythm";
 import { Runner } from "./Runner";
 import { Saber } from "./Saber";
-import { Spells } from "./Spells";
 
 export class ModeRegistry {
   static list(): Mode[] {
@@ -21,7 +20,6 @@ export class ModeRegistry {
       new Saber(),
       new Platformer(),
       new Runner(),
-      new Spells(),
       new Freeze(),
       new Pose(),
       new Keys(),
@@ -44,8 +42,6 @@ export class ModeRegistry {
         return new Platformer();
       case "runner":
         return new Runner();
-      case "spells":
-        return new Spells();
       case "freeze":
         return new Freeze();
       case "pose":

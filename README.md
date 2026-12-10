@@ -21,7 +21,6 @@
 | <img src="src/assets/modes/saber.svg" width="40" alt="" /> | **Saber** | Swing to strike and cross your arms to guard in a knockout duel. | Upper body — arms and torso |
 | <img src="src/assets/modes/platformer.svg" width="40" alt="" /> | **Platformer** | Run in place, crouch under bars, and jump over blocks. | Legs and torso |
 | <img src="src/assets/modes/runner.svg" width="40" alt="" /> | **Runner** | One player runs and dodges while the other punches to place hazards. | Full body — runner moves and saboteur punches |
-| <img src="src/assets/modes/spells.svg" width="40" alt="" /> | **Spells** | Trace a shape with one hand, then pause to cast it. | Upper body — hands and arms |
 | <img src="src/assets/modes/freeze.svg" width="40" alt="" /> | **Freeze** | Move to calibrate, then stay still; the first to move loses. | Full body |
 | <img src="src/assets/modes/pose.svg" width="40" alt="" /> | **Pose** | Match a ghost pose and hold it steady for points. | Full body — arms, torso, and legs |
 | <img src="src/assets/modes/keys.svg" width="40" alt="" /> | **Keys** | Map body movements to keys and steer miniature runners. | Full body — lean, jump, squat, and punch |
@@ -74,12 +73,6 @@ An asymmetric duel. Player 1 steers, jumps, and dodges through the course; Playe
 
 **Body:** Full body for the runner, with upper-body punches for the saboteur.
 
-### <img src="src/assets/modes/spells.svg" width="32" alt="" /> Spells
-
-Trace a shape with one hand and pause to cast. Start with Bolt: draw a wide straight line, then hold still for a moment. The game reports whether the spell cast or tracking lost your hand. If your wrist keeps disappearing, face a light.
-
-**Body:** Upper body, using hand and arm movement.
-
 ### <img src="src/assets/modes/freeze.svg" width="32" alt="" /> Freeze
 
 Move naturally while the game learns your baseline, then hold still. The first player whose movement breaks the freeze loses.
@@ -100,7 +93,7 @@ Perform movements to press mapped keys and control the miniature runners. Lean, 
 
 ## About
 
-SKILL ISSUE is a local webcam fitness arcade for two players. Compete or cooperate across 11 movement-based games. After a two-player round, Patch Notes can change the rules for the next one.
+SKILL ISSUE is a local webcam fitness arcade for two players. Compete or cooperate across 10 movement-based games. After a two-player round, Patch Notes can change the rules for the next one.
 
 ## Codex Community Hackathon
 

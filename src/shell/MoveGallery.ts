@@ -3,14 +3,13 @@ import { Keys } from "../modes/Keys";
 import { Pose } from "../modes/Pose";
 import { PoseTargetGuide } from "../modes/PoseTargetGuide";
 import { ExerciseDemo, ExerciseMenu, RepRival } from "../modes/RepRival";
-import { Spells } from "../modes/Spells";
 
-type GalleryMode = "reps" | "pose" | "keys" | "spells";
+type GalleryMode = "reps" | "pose" | "keys";
 type Preview = { label: string; draw: (ctx: CanvasRenderingContext2D) => void };
 
 export class MoveGallery {
   private static readonly TITLES: Record<GalleryMode, string> = {
-    reps: "Exercise library", pose: "Pose library", keys: "Gesture library", spells: "Spell library",
+    reps: "Exercise library", pose: "Pose library", keys: "Gesture library",
   };
 
   static supports(mode: ModeId | null): mode is GalleryMode {
@@ -27,8 +26,6 @@ export class MoveGallery {
         return Pose.MOVES.map((target) => ({ label: target.label, draw: (ctx) => PoseTargetGuide.drawPreview(ctx, target) }));
       case "keys":
         return Keys.GESTURES.map(({ key, label }) => ({ label, draw: (ctx) => Keys.drawPreview(ctx, key) }));
-      case "spells":
-        return Spells.previewMoves().map(({ gesture, label }) => ({ label, draw: (ctx) => Spells.drawPreview(ctx, gesture) }));
     }
   }
 

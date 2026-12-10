@@ -21,7 +21,6 @@ const HOW_TO: Record<ModeId, string> = {
   saber: "Sweep your hand or use a phone marker in-game · Cross arms to guard",
   platformer: "Run · Jump · Crouch",
   runner: "Lean to steer · Jump hazards",
-  spells: "Trace a wide line with one hand, then hold still to cast Bolt",
   freeze: "Move to calibrate, then hold still",
   pose: "Copy and hold the ghost pose",
   keys: "Match each gesture to its key",

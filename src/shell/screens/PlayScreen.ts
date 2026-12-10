@@ -59,9 +59,6 @@ export class PlayScreen {
               <button class="btn" id="saber-phone" type="button" aria-pressed="false">P1 phone tracking</button>
               ${state.solo ? "<p>Make a wide sweep, then stop. Check the Target HP and hit message above the arena.</p>" : ""}
             </section>` : ""}
-            ${state.modeId === "spells" ? `<section class="mode-notes"><h3>Cast a spell</h3>
-              <p>Start with Bolt: trace a wide straight line with one hand, then hold still. Keep your wrist visible; face a light if tracking drops.</p>
-            </section>` : ""}
             <div class="hud__block play-pick" id="exercise-pick" hidden></div>
             <div class="commentator"${state.solo ? " hidden" : ""}>
               <div class="commentator__who">Commentator · ${state.settings.persona}</div>

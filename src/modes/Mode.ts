@@ -11,7 +11,6 @@ export type ModeId =
   | "saber"
   | "platformer"
   | "runner"
-  | "spells"
   | "freeze"
   | "pose"
   | "keys";

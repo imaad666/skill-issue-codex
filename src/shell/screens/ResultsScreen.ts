@@ -24,7 +24,7 @@ export class ResultsScreen {
           : "—";
     const units = state.modeId === "reps" ? "reps" : state.modeId === "saber" && state.solo ? "damage dealt" :
       state.modeId === "saber" || state.modeId === "boxing" ? "round wins" :
-      state.modeId === "spells" ? "HP left" : state.modeId === "platformer" ? "metres" : "score";
+      state.modeId === "platformer" ? "metres" : "score";
     root.innerHTML = `
       <section class="screen screen--summary">
         <div class="results-layout">
@@ -36,9 +36,7 @@ export class ResultsScreen {
             </header>
             <div class="play-score__cards">
               ${ResultsScreen.profileSummary("p1", state, units)}
-              ${!state.solo ? ResultsScreen.profileSummary("p2", state, state.modeId === "runner" ? "hits" : units) :
-                state.modeId === "spells" ? `<div class="score-card score-card--2"><span class="score-card__label">Target</span>
-                  <strong>${r?.scores.p2 ?? 0}</strong><small>HP left</small></div>` : ""}
+              ${state.solo ? "" : ResultsScreen.profileSummary("p2", state, state.modeId === "runner" ? "hits" : units)}
             </div>
             <footer class="results-board__footer">Sweat score <strong>${r?.sweat ?? 0}</strong></footer>
           </section>

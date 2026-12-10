@@ -232,7 +232,7 @@ export class App {
     });
     this.mode.applyRules(rules);
 
-    if (id === "boxing" || id === "saber" || id === "spells") this.pose.setSyntheticStyle("fighter");
+    if (id === "boxing" || id === "saber") this.pose.setSyntheticStyle("fighter");
     else if (id === "reps" || id === "platformer" || id === "runner") this.pose.setSyntheticStyle("squatter");
     else this.pose.setSyntheticStyle("mirroring");
 
