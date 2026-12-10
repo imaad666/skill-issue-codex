@@ -1,326 +1,254 @@
-import { PoseEvent } from "../pose/EventLayer";
-import { PlayerFeatures } from "../pose/Features";
-import { FramePoses, PlayerId } from "../pose/types";
-import { RuleCard } from "../patch/RuleCard";
-import { Mode, ModeContext, ModeResult } from "./Mode";
+import type { BodySide, PlayerFeatures } from "../pose/Features";
+import type { PlayerId } from "../pose/types";
+import type { RuleCard } from "../patch/RuleCard";
 import { CanvasFonts } from "../shell/CanvasFonts";
+import type { Mode, ModeContext, ModeResult } from "./Mode";
 
-type NoteType = "block" | "uppercut" | "hook";
-type Lane = "L" | "R";
+type Move = "block" | "uppercut" | "hook";
 type Judgment = "Perfect" | "Great" | "Good" | "Miss";
+type Note = { player: PlayerId; move: Move; time: number; resolved: boolean };
+type Feedback = { judgment: Judgment; detail: string; until: number };
+type Chamber = { x: number; y: number; reach: number; time: number; peak: number };
+type BeatMotion = { last?: PlayerFeatures; crossed: boolean; chamber: Partial<Record<BodySide, Chamber>> };
 
-export interface RhythmNote {
-  id: string;
-  lane: Lane;
-  type: NoteType;
-  timeMs: number;
-  y: number;
-  hit: boolean;
-}
+export class RhythmEngine {
+  static readonly BEAT_MS = 500;
+  static readonly PERFECT = 80;
+  static readonly GREAT = 150;
+  static readonly GOOD = 250;
+  static readonly MOVES = ["block", "uppercut", "hook"] as const;
 
-/** Lane index from chart rows maps to strike types (0 block, 1 uppercut, 2 hook). */
-export class RhythmChartParser {
-  static laneToMove(laneIndex: number): NoteType {
-    return laneIndex === 0 ? "block" : laneIndex === 1 ? "uppercut" : "hook";
-  }
-
-  static measureLengthMs(bpm: number): number {
-    return (60000 / bpm) * 4 * 1000;
-  }
-
-  static beatMs(bpm: number): number {
-    return 60000 / bpm;
-  }
-
-  /** Procedural chart using BPM ticks (no external .chart asset). */
-  static buildProcedural(bpm = 120, durationMs = 30000): RhythmNote[] {
-    const beat = RhythmChartParser.beatMs(bpm);
-    const notes: RhythmNote[] = [];
-    let t = beat * 2;
-    let i = 0;
-    while (t < durationMs) {
-      const laneIndex = i % 3;
-      const lane: Lane = i % 2 === 0 ? "L" : "R";
-      notes.push({
-        id: `note-${i}-${Math.round(t)}`,
-        lane,
-        type: RhythmChartParser.laneToMove(laneIndex),
-        timeMs: t,
-        y: -48,
-        hit: false,
-      });
-      t += beat * (i % 3 === 0 ? 0.5 : 1);
-      i += 1;
+  static chart(duration: number): Note[] {
+    const notes: Note[] = [];
+    for (let t = 1500, i = 0; t < duration - RhythmEngine.GOOD; i += 1) {
+      notes.push({ player: i % 2 === 0 ? "p1" : "p2", move: RhythmEngine.MOVES[i % 3]!, time: t, resolved: false });
+      t += RhythmEngine.BEAT_MS * (i % 3 === 0 ? 0.5 : 1);
     }
     return notes;
   }
-}
 
-/** Scroll position, hit windows, and judgment scoring for the beat-lane engine. */
-export class RhythmEngine {
-  static readonly NOTE_SPEED = 150;
-  static readonly PERFECT_WINDOW = 80;
-  static readonly GREAT_WINDOW = 150;
-  static readonly GOOD_WINDOW = 250;
-
-  hitLineY = 400;
-  laneLX = 150;
-  laneRX = 250;
-  noteIconSize = 48;
-
-  updateLayout(canvasWidth: number, canvasHeight: number): void {
-    this.hitLineY = Math.floor(canvasHeight * 0.8);
-    const centerX = Math.floor(canvasWidth / 2);
-    const gap = Math.max(140, Math.floor(canvasWidth * 0.18));
-    this.laneLX = centerX - Math.floor(gap / 2);
-    this.laneRX = centerX + Math.floor(gap / 2);
-    this.noteIconSize = Math.max(40, Math.floor(canvasHeight * 0.08));
-  }
-
-  getHitWindowPx(): number {
-    const pxFromTime = (RhythmEngine.GOOD_WINDOW * RhythmEngine.NOTE_SPEED) / 1000;
-    return Math.max(pxFromTime, this.noteIconSize * 2);
-  }
-
-  noteScrollY(noteTimeMs: number, songMs: number): number {
-    const timeUntilHit = noteTimeMs - songMs;
-    return this.hitLineY - (timeUntilHit * RhythmEngine.NOTE_SPEED) / 1000;
-  }
-
-  deltaMsFromYOffset(y: number): number {
-    const timingError = Math.abs(y - this.hitLineY);
-    return (timingError / RhythmEngine.NOTE_SPEED) * 1000;
-  }
-
-  judgeHit(deltaMs: number, typeMatch: boolean): { judgment: Judgment; points: number } {
-    const baseScore = 100;
-    const typeBonus = typeMatch ? 1.5 : 0.8;
-    if (deltaMs <= RhythmEngine.PERFECT_WINDOW) {
-      return { judgment: "Perfect", points: Math.floor(baseScore * typeBonus) };
+  static input(f: PlayerFeatures, time: number, motion: BeatMotion): Move | null {
+    if (motion.last === f) return null;
+    motion.last = f;
+    const block = f.armsCrossed && !!f.arms.left && !!f.arms.right &&
+      f.arms.left.elbowAngle < 135 && f.arms.right.elbowAngle < 135;
+    const enteredBlock = block && !motion.crossed;
+    motion.crossed = block;
+    if (enteredBlock) {
+      motion.chamber = {};
+      return "block";
     }
-    if (deltaMs <= RhythmEngine.GREAT_WINDOW) {
-      return { judgment: "Great", points: Math.floor(70 * typeBonus) };
-    }
-    if (deltaMs <= RhythmEngine.GOOD_WINDOW) {
-      return { judgment: "Good", points: Math.floor(40 * typeBonus) };
-    }
-    return { judgment: "Miss", points: 0 };
-  }
+    if (block) return null;
 
-  refreshNotePositions(notes: RhythmNote[], songMs: number): void {
-    for (const note of notes) {
-      if (!note.hit) {
-        note.y = this.noteScrollY(note.timeMs, songMs);
+    for (const side of ["left", "right"] as const) {
+      const arm = f.arms[side];
+      if (!arm) {
+        delete motion.chamber[side];
+        continue;
       }
-    }
-  }
-
-  autoMissNotes(notes: RhythmNote[]): number {
-    const lateWindowPx = this.getHitWindowPx();
-    let missed = 0;
-    for (const note of notes) {
-      if (!note.hit && note.y > this.hitLineY + lateWindowPx) {
-        note.hit = true;
-        missed += 1;
+      const wrist = side === "left" ? f.leftWrist : f.rightWrist;
+      const speed = side === "left" ? f.leftWristSpeed : f.rightWristSpeed;
+      const chamber = motion.chamber[side];
+      if (arm.elbowAngle < 120 && arm.reach < 0.88 && speed < 1.35) {
+        motion.chamber[side] = { x: wrist.x, y: arm.wristHeight, reach: arm.reach, time, peak: 0 };
+        continue;
       }
-    }
-    return missed;
-  }
-
-  handleInput(
-    notes: RhythmNote[],
-    lane: Lane,
-    inputType: NoteType,
-  ): { judgment: Judgment; points: number; note: RhythmNote | null } {
-    const windowPx = this.getHitWindowPx();
-    const laneNotes = notes.filter(
-      (note) => note.lane === lane && !note.hit && Math.abs(note.y - this.hitLineY) < windowPx,
-    );
-    if (laneNotes.length === 0) {
-      return { judgment: "Miss", points: 0, note: null };
-    }
-    const closest = laneNotes.reduce((best, note) => {
-      const bestD = Math.abs(best.y - this.hitLineY);
-      const noteD = Math.abs(note.y - this.hitLineY);
-      return noteD < bestD ? note : best;
-    });
-    const deltaMs = this.deltaMsFromYOffset(closest.y);
-    const { judgment, points } = this.judgeHit(deltaMs, closest.type === inputType);
-    if (judgment !== "Miss") {
-      closest.hit = true;
-    } else {
-      closest.hit = true;
-    }
-    return { judgment, points, note: closest };
-  }
-
-  laneX(lane: Lane): number {
-    return lane === "L" ? this.laneLX : this.laneRX;
-  }
-}
-
-/** 2P versus rhythm: L lane = P1, R lane = P2. */
-export class Rhythm implements Mode {
-  readonly id = "rhythm" as const;
-  readonly name = "Rhythm";
-  readonly blurb = "Scroll the chart. Punch hooks and uppercuts, block on command.";
-  readonly players = 2 as const;
-  readonly split = { type: "soft" as const, marginPct: 0.08 };
-
-  private rules!: RuleCard;
-  private engine = new RhythmEngine();
-  private notes: RhythmNote[] = [];
-  private startMs = 0;
-  private score: Record<PlayerId, number> = { p1: 0, p2: 0 };
-  private finished = false;
-  private result: ModeResult | null = null;
-  private notable: string[] = [];
-  private sweat = 0;
-  private flash = "";
-  private flashUntil = 0;
-  private readonly durationMs = 30000;
-
-  setup(ctx: ModeContext): void {
-    this.rules = ctx.rules;
-    this.notes = RhythmChartParser.buildProcedural();
-    this.startMs = performance.now();
-    this.score = { p1: 0, p2: 0 };
-    this.finished = false;
-    this.result = null;
-    this.notable = [];
-    this.sweat = 0;
-  }
-
-  applyRules(rules: RuleCard): void {
-    this.rules = rules;
-  }
-
-  private songMs(): number {
-    return performance.now() - this.startMs;
-  }
-
-  private inputType(f: PlayerFeatures, e: PoseEvent): NoteType | null {
-    if (e.type === "block" || f.armsCrossed) return "block";
-    if (e.type === "punch") {
-      const wristLow = Math.min(f.leftWrist.y, f.rightWrist.y);
-      if (wristLow < 0.38) return "uppercut";
-      return "hook";
+      if (!chamber) continue;
+      if (time - chamber.time > 420) {
+        delete motion.chamber[side];
+        continue;
+      }
+      chamber.peak = Math.max(chamber.peak, speed);
+      if (chamber.peak < 2.8) continue;
+      // Vertical displacement is relative to the shoulders; the lateral sweep must also extend the arm.
+      const up = arm.wristHeight - chamber.y;
+      const across = Math.abs(wrist.x - chamber.x) * (16 / 9) / f.torsoLen;
+      const move = up >= 0.43 && up >= across * 0.92 ? "uppercut"
+        : across >= 0.47 && across >= Math.abs(up) * 1.1 && arm.reach - chamber.reach >= 0.13 ? "hook" : null;
+      if (move) {
+        motion.chamber = {};
+        return move;
+      }
     }
     return null;
   }
 
-  private tryHit(player: PlayerId, lane: Lane, inputType: NoteType): void {
-    const { judgment, points } = this.engine.handleInput(this.notes, lane, inputType);
-    if (judgment === "Miss" && points === 0) {
-      this.flash = "MISS";
-      this.flashUntil = performance.now() + 300;
-      return;
-    }
-    this.score[player] += points;
-    this.flash = `${judgment} +${points}`;
-    this.flashUntil = performance.now() + 400;
-    this.notable.push(`${player} ${judgment} ${inputType}`);
+  static judge(error: number): { judgment: Judgment; points: number } {
+    if (error <= RhythmEngine.PERFECT) return { judgment: "Perfect", points: 150 };
+    if (error <= RhythmEngine.GREAT) return { judgment: "Great", points: 105 };
+    if (error <= RhythmEngine.GOOD) return { judgment: "Good", points: 60 };
+    return { judgment: "Miss", points: 0 };
   }
 
-  update(_dtMs: number, features: PlayerFeatures[], events: PoseEvent[], _poses: FramePoses | null): void {
-    if (this.finished) return;
-    this.sweat += features.reduce((s, f) => s + f.energy, 0) * (this.rules.speedMultiplier || 1);
-    const song = this.songMs();
-    this.engine.refreshNotePositions(this.notes, song);
-    this.engine.autoMissNotes(this.notes);
-
-    for (const e of events) {
-      const f = features.find((x) => x.player === e.player);
-      if (!f) continue;
-      const lane: Lane = e.player === "p1" ? "L" : "R";
-      const it = this.inputType(f, e);
-      if (it) this.tryHit(e.player, lane, it);
+  static hit(notes: Note[], player: PlayerId, move: Move, time: number): { judgment: Judgment; points: number; detail: string } {
+    let closest: Note | undefined;
+    for (const note of notes) {
+      if (note.player !== player || note.resolved || Math.abs(note.time - time) > RhythmEngine.GOOD) continue;
+      if (!closest || Math.abs(note.time - time) < Math.abs(closest.time - time)) closest = note;
     }
+    if (!closest) return { judgment: "Miss", points: 0, detail: "OFF BEAT" };
+    if (closest.move !== move) return { judgment: "Miss", points: 0, detail: `NEED ${closest.move.toUpperCase()}` };
+    closest.resolved = true;
+    const result = RhythmEngine.judge(Math.abs(closest.time - time));
+    return { ...result, detail: `+${result.points}  ${move.toUpperCase()}` };
+  }
+}
 
-    if (song >= this.durationMs) {
-      this.finished = true;
-      const winner: PlayerId | "draw" =
-        this.score.p1 === this.score.p2 ? "draw" : this.score.p1 > this.score.p2 ? "p1" : "p2";
-      this.result = {
-        winner,
-        scores: { ...this.score },
-        notable: this.notable.slice(-6),
-        sweat: Math.round(this.sweat),
-      };
+export class Rhythm implements Mode {
+  readonly id = "rhythm" as const;
+  readonly name = "Rhythm";
+  readonly blurb = "Strike when the move reaches your hit line.";
+  readonly players = 2 as const;
+  readonly split = { type: "soft" as const, marginPct: 0.08 };
+
+  private static readonly DURATION = 30_000;
+  private static readonly PLAYERS = ["p1", "p2"] as const;
+  private static readonly COLORS = { p1: "#ff8754", p2: "#d6ff5a" };
+  private static readonly NOTE_COLOR = { block: "#b2aaff", uppercut: "#ffb387", hook: "#8af6e2" };
+  private static readonly MARK = { block: "×", uppercut: "↑", hook: "↔" };
+  private notes: Note[] = [];
+  private start: number | null = null;
+  private width = 640;
+  private height = 360;
+  private song = 0;
+  private score = { p1: 0, p2: 0 };
+  private motion: Partial<Record<PlayerId, BeatMotion>> = {};
+  private feedback: Partial<Record<PlayerId, Feedback>> = {};
+  private notable: string[] = [];
+  private sweat = 0;
+
+  setup(ctx: ModeContext): void {
+    this.width = ctx.width;
+    this.height = ctx.height;
+    this.notes = RhythmEngine.chart(Rhythm.DURATION);
+    this.start = null;
+    this.song = 0;
+    this.score = { p1: 0, p2: 0 };
+    this.motion = {};
+    this.feedback = {};
+    this.notable = [];
+    this.sweat = 0;
+  }
+
+  applyRules(_rules: RuleCard): void {}
+
+  update(_dtMs: number, features: PlayerFeatures[]): void {
+    if (this.isFinished()) return;
+    const now = performance.now();
+    this.start ??= now;
+    this.song = Math.min(Rhythm.DURATION, now - this.start);
+    this.sweat += features.reduce((s, f) => s + f.energy, 0);
+    for (const player of Rhythm.PLAYERS) {
+      const f = features.find((feature) => feature.player === player);
+      if (!f) {
+        delete this.motion[player];
+        continue;
+      }
+      const motion = this.motion[player] ??= { crossed: false, chamber: {} };
+      const input = RhythmEngine.input(f, this.song, motion);
+      if (!input) continue;
+      const { judgment, points, detail } = RhythmEngine.hit(this.notes, player, input, this.song);
+      this.score[player] += points;
+      this.flash(player, judgment, detail);
     }
+    for (const note of this.notes) {
+      if (note.resolved || this.song - note.time <= RhythmEngine.GOOD) continue;
+      note.resolved = true;
+      this.flash(note.player, "Miss", `${note.move.toUpperCase()} PASSED`);
+    }
+  }
+
+  private flash(player: PlayerId, judgment: Judgment, detail: string): void {
+    const prior = this.feedback[player];
+    if (!(judgment === "Miss" && prior && prior.judgment !== "Miss" && prior.until - this.song > 450)) {
+      this.feedback[player] = { judgment, detail, until: this.song + 650 };
+    }
+    this.notable.push(`${player} ${judgment}: ${detail}`);
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
-    const w = ctx.canvas.width;
-    const h = ctx.canvas.height;
-    this.engine.updateLayout(w, h);
-    const song = this.songMs();
-    this.engine.refreshNotePositions(this.notes, song);
+    const w = this.width;
+    const h = this.height;
+    const top = 88;
+    const hit = h * 0.72;
+    const speed = (hit - top) / 1350;
+    const laneW = Math.min(210, w * 0.34);
+    const zone = RhythmEngine.GOOD * speed;
+    const perfect = RhythmEngine.PERFECT * speed;
+    const yAt = (t: number) => hit + (this.song - t) * speed;
 
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.fillRect(0, 0, w, 56);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(6,15,20,.88)";
+    ctx.fillRect(0, 0, w, 55);
     ctx.fillStyle = "#f4f4f0";
-    ctx.font = CanvasFonts.hud(16);
-    ctx.fillText(`P1 ${this.score.p1}  |  P2 ${this.score.p2}`, 16, 24);
-    ctx.fillText(`${((this.durationMs - song) / 1000).toFixed(1)}s`, w - 80, 24);
+    ctx.font = CanvasFonts.title(24);
+    ctx.fillText(`ON THE BEAT  ·  ${Math.ceil((Rhythm.DURATION - this.song) / 1000)}s`, w / 2, 24);
+    ctx.font = CanvasFonts.hud(12);
+    ctx.fillText("× CROSS ARMS     ↑ PUNCH UP     ↔ PUNCH SIDEWAYS", w / 2, 44, w - 24);
 
-    ctx.strokeStyle = "#888";
-    ctx.beginPath();
-    ctx.moveTo(this.engine.laneLX, 60);
-    ctx.lineTo(this.engine.laneLX, h - 20);
-    ctx.moveTo(this.engine.laneRX, 60);
-    ctx.lineTo(this.engine.laneRX, h - 20);
-    ctx.stroke();
-    ctx.strokeStyle = "#0ff";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(this.engine.laneLX - 60, this.engine.hitLineY);
-    ctx.lineTo(this.engine.laneRX + 60, this.engine.hitLineY);
-    ctx.stroke();
+    for (const player of Rhythm.PLAYERS) {
+      const x = w / 2 + (player === "p1" ? -1 : 1) * (laneW / 2 + 8);
+      const left = x - laneW / 2;
+      const color = Rhythm.COLORS[player];
+      ctx.fillStyle = "rgba(6,15,20,.83)";
+      ctx.fillRect(left, 60, laneW, h - 71);
+      ctx.fillStyle = color;
+      ctx.font = CanvasFonts.hud(15);
+      ctx.fillText(`${player.toUpperCase()}  ${this.score[player]} PTS`, x, 80);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, top, laneW, hit + zone + 8 - top);
+      ctx.clip();
+      const firstBeat = Math.floor((this.song - RhythmEngine.GOOD) / RhythmEngine.BEAT_MS) * RhythmEngine.BEAT_MS;
+      ctx.fillStyle = "#2d4449";
+      for (let beat = firstBeat; beat <= this.song + 1500; beat += RhythmEngine.BEAT_MS) {
+        ctx.fillRect(left, yAt(beat), laneW, 1);
+      }
+      ctx.fillStyle = "rgba(133,237,246,.19)";
+      ctx.fillRect(left, hit - zone, laneW, zone * 2);
+      ctx.fillStyle = "rgba(133,237,246,.34)";
+      ctx.fillRect(left, hit - perfect, laneW, perfect * 2);
+      ctx.fillStyle = "#b8f9ff";
+      ctx.fillRect(left, hit - 1, laneW, 2);
+      for (const note of this.notes) {
+        if (note.resolved || note.player !== player) continue;
+        const y = yAt(note.time);
+        if (y < top - 16 || y > hit + zone + 16) continue;
+        ctx.fillStyle = Rhythm.NOTE_COLOR[note.move];
+        ctx.fillRect(left + 8, y - 13, laneW - 16, 26);
+        ctx.fillStyle = "#061518";
+        ctx.font = CanvasFonts.hud(15);
+        ctx.fillText(`${Rhythm.MARK[note.move]}  ${note.move.toUpperCase()}`, x, y + 5, laneW - 20);
+      }
+      ctx.restore();
 
-    const size = this.engine.noteIconSize;
-    for (const n of this.notes) {
-      if (n.hit) continue;
-      if (n.y < -size || n.y > h + size) continue;
-      const x = this.engine.laneX(n.lane);
-      ctx.fillStyle = n.type === "block" ? "#88f" : n.type === "uppercut" ? "#f84" : "#4f8";
-      ctx.fillRect(x - size / 2, n.y - size / 2, size, size);
-      ctx.fillStyle = "#fff";
-      ctx.font = CanvasFonts.hud(10);
-      ctx.textAlign = "center";
-      ctx.fillText(n.type[0]!.toUpperCase(), x, n.y + 4);
-      ctx.textAlign = "left";
-    }
-
-    if (performance.now() < this.flashUntil) {
-      ctx.font = CanvasFonts.title(36);
-      ctx.fillStyle = "#ff5a00";
-      ctx.textAlign = "center";
-      ctx.fillText(this.flash, w / 2, h * 0.25);
-      ctx.textAlign = "left";
+      const feedback = this.feedback[player];
+      const labelY = h - 31;
+      if (feedback && feedback.until > this.song) {
+        ctx.fillStyle = feedback.judgment === "Miss" ? "#ff9e9e" : color;
+        ctx.font = CanvasFonts.title(20);
+        ctx.fillText(feedback.judgment.toUpperCase(), x, labelY - 12, laneW - 12);
+        ctx.font = CanvasFonts.hud(12);
+        ctx.fillText(feedback.detail, x, labelY + 6, laneW - 12);
+      } else {
+        ctx.fillStyle = "#b8f9ff";
+        ctx.font = CanvasFonts.hud(12);
+        ctx.fillText("STRIKE AT THE LINE", x, labelY - 4, laneW - 12);
+      }
     }
     ctx.restore();
   }
 
-  isFinished(): boolean {
-    return this.finished;
-  }
+  isFinished(): boolean { return this.song >= Rhythm.DURATION; }
 
   getResult(): ModeResult {
-    return (
-      this.result ?? {
-        winner: "draw",
-        scores: { ...this.score },
-        notable: [],
-        sweat: Math.round(this.sweat),
-      }
-    );
+    const { p1, p2 } = this.score;
+    return { winner: !this.isFinished() || p1 === p2 ? "draw" : p1 > p2 ? "p1" : "p2", scores: { ...this.score }, notable: this.notable.slice(-6), sweat: Math.round(this.sweat) };
   }
 
   getHud(): Record<string, string | number> {
-    return { p1: this.score.p1, p2: this.score.p2, remaining: Math.max(0, this.durationMs - this.songMs()) };
+    return { p1: this.score.p1, p2: this.score.p2, remaining: Rhythm.DURATION - this.song };
   }
 
   destroy(): void {}
