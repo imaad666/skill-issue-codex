@@ -312,7 +312,6 @@ export class Platformer implements Mode {
   readonly name = "Platformer";
   readonly blurb = "Crouch, run, jump. Both players clear obstacles together.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "hard" as const, marginPct: 0.05 };
 
   private rules!: RuleCard;
