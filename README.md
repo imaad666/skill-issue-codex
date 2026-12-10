@@ -1,4 +1,10 @@
-# SKILL ISSUE
+<p align="center">
+  <img src="docs/codex-community-hackathon-kochi.png" alt="Codex Community Hackathon Kochi" width="320" />
+</p>
+
+<p align="center">
+  <img src="docs/skill-issue-wordmark.png" alt="SKILL ISSUE" width="720" />
+</p>
 
 <p align="center">
   <img src="docs/screenshots/loading.webp" alt="SKILL ISSUE title screen with the Insert Coin button" width="640" />
@@ -155,8 +161,6 @@ Copy the on-screen pose and hold it. Closer, steadier matches score more.
 SKILL ISSUE is a local webcam fitness arcade for two players. Compete or cooperate across 9 movement-based games. After a two-player round, Patch Notes can change the rules for the next one.
 
 ## Codex Community Hackathon
-
-<img src="docs/codex-community-hackathon-kochi.png" alt="Codex Community Hackathon Kochi" width="320" />
 
 Built for the **Codex Community Hackathon — Kochi Fitness Edition** at TinkerSpace Kochi.
 
