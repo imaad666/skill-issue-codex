@@ -43,6 +43,7 @@ export class PlayPanels {
     color: string,
     modeId: ModeId | null,
     status = visible ? "DETECTED" : "NOT DETECTED",
+    solo = false,
   ): void {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -54,7 +55,7 @@ export class PlayPanels {
 
     const vw = video.videoWidth;
     const vh = video.videoHeight;
-    const { source, x, y, width: viewW, height: viewH, mapX, mapY } = SplitLayout.project(player, vw, vh, w, h);
+    const { source, x, y, width: viewW, height: viewH, mapX, mapY } = SplitLayout.project(player, vw, vh, w, h, solo);
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, viewW, viewH);

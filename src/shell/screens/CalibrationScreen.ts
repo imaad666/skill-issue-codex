@@ -1,24 +1,27 @@
 import { PLAYER_COLORS } from "../../brand";
 import { ModeId } from "../../modes/Mode";
+import { Freeze } from "../../modes/Freeze";
+import { Runner } from "../../modes/Runner";
 import { ModeRegistry } from "../../modes/registry";
 import { DebugGate } from "../../pose/DebugGate";
 import { PoseEngine } from "../../pose/PoseEngine";
 import { ThumbLock } from "../../pose/ThumbLock";
+import { RuleCardFactory } from "../../patch/RuleCard";
 import { AppState } from "../AppState";
 import { PlayPanels } from "../PlayPanels";
 
 const HOW_TO: Record<ModeId, string> = {
-  boxing: "Punch from guard, cross your arms to block, and lean to dodge. Take the most rounds.",
-  reps: "Follow the exercise demo and finish each full rep. The player with fewer reps picks the next exercise.",
-  mirror: "Copy the ghost together. Hold the matching pose at the same time to earn team points.",
-  rhythm: "Do the move shown on your lane as it crosses the hit line. Aim for Perfect to build your combo.",
-  saber: "Swing your hands to attack and cross your arms to guard. Watch the blade and guard indicators.",
-  platformer: "Run in place to advance. Jump blocks and crouch under bars. Both players need to survive.",
-  runner: "P1: lean to switch lanes, jump obstacles. P2: lean to aim, then punch to place an obstacle.",
-  spells: "Trace a V, circle, line, or zigzag with one hand, then pause to cast. A circle shields.",
-  freeze: "Move naturally while the meters calibrate. When Freeze appears, hold still.",
-  pose: "Copy each ghost and hold it steady. The match meters show how close you are.",
-  keys: "Lean to steer, jump over obstacles, squat to duck, and punch to act. Watch the live key indicators.",
+  boxing: "Punch · Cross guard · Dodge",
+  reps: "Follow the demo through a full rep",
+  mirror: "Match the ghost and hold",
+  rhythm: "Match the move at the hit line",
+  saber: "Swing · Cross guard",
+  platformer: "Run · Jump · Crouch",
+  runner: "Lean to steer · Jump hazards",
+  spells: "Trace a shape, then pause",
+  freeze: "Move to calibrate, then hold still",
+  pose: "Copy and hold the ghost pose",
+  keys: "Match each gesture to its key",
 };
 
 export class CalibrationScreen {
@@ -29,34 +32,39 @@ export class CalibrationScreen {
     pose: PoseEngine,
   ): { dispose: () => void } {
     const mode = ModeRegistry.create(state.modeId ?? "boxing");
+    const solo = state.solo;
+    const previewRules = solo ? RuleCardFactory.defaults() : state.rules;
+    mode.setup({ width: 800, height: 360, rules: previewRules, localSplit: !solo, solo });
+    mode.applyRules(previewRules);
     pose.setSplit(mode.split);
+    pose.setSolo(solo);
     pose.setGesturesEnabled(true);
 
     root.innerHTML = `
-      <section class="screen screen--scene screen--calibration">
+      <section class="screen screen--scene screen--calibration${solo ? " screen--solo" : ""}">
         <h2 class="panel__title">${mode.name}</h2>
         <div class="panel cal-setup">
-          <section class="cal-guide" aria-label="How to play">
-            <strong>HOW TO PLAY</strong>
-            <p>${HOW_TO[mode.id]}</p>
-          </section>
-          <p>Stand back until your whole body fits. P1 takes the left screen, P2 the right. Hold a thumbs-up to lock in.</p>
+          <p>${solo ? "Solo test · Stand in the centre with your whole body in frame." : "Stand back until your whole body fits. P1 takes the left screen, P2 the right."} Hold a thumbs-up to lock in.</p>
           <p id="cal-message" role="status">Enable your webcam and choose Allow in the browser prompt. Video stays on this device.</p>
           <div class="cta-row cal-actions">
             <button class="btn" data-act="camera" type="button">Enable camera</button>
             <button class="btn btn--ghost" data-act="back" type="button">Back</button>
-            ${DebugGate.enabled() ? '<button class="btn" data-act="debug" type="button">Start debug feed</button>' : ""}
+            ${DebugGate.enabled() && !solo ? '<button class="btn" data-act="debug" type="button">Start debug feed</button>' : ""}
           </div>
           <video id="cal-cam" class="play-cam" playsinline muted aria-hidden="true"></video>
           <div class="cal-locks">
             <div><label for="lock-p1">P1 READY</label><progress id="lock-p1" max="1" value="0"></progress><span id="status-p1" role="status" class="sr-only"></span></div>
-            <div><label for="lock-p2">P2 READY</label><progress id="lock-p2" max="1" value="0"></progress><span id="status-p2" role="status" class="sr-only"></span></div>
+            ${solo ? "" : '<div><label for="lock-p2">P2 READY</label><progress id="lock-p2" max="1" value="0"></progress><span id="status-p2" role="status" class="sr-only"></span></div>'}
           </div>
           <div class="cal-stage">
             <div class="play-panel play-panel--p1"><canvas id="cal-p1" aria-label="Player 1 camera"></canvas></div>
-            <div class="play-panel play-panel--p2"><canvas id="cal-p2" aria-label="Player 2 camera"></canvas></div>
+            ${solo ? "" : '<div class="play-panel play-panel--p2"><canvas id="cal-p2" aria-label="Player 2 camera"></canvas></div>'}
             <div id="countdown" class="cal-countdown" role="status" aria-live="assertive" hidden></div>
           </div>
+          <section class="cal-guide" aria-label="How to play">
+            ${mode instanceof Runner ? Runner.guideMarkup() : mode instanceof Freeze ? Freeze.guideMarkup() :
+            `<figure><canvas id="cal-guide-canvas" width="800" height="360" aria-label="${mode.name} move guide"></canvas><figcaption>${HOW_TO[mode.id]}</figcaption></figure>`}
+          </section>
         </div>
       </section>
     `;
@@ -65,7 +73,9 @@ export class CalibrationScreen {
     const message = root.querySelector("#cal-message") as HTMLElement;
     const camera = root.querySelector('[data-act="camera"]') as HTMLButtonElement;
     const countdownEl = root.querySelector("#countdown") as HTMLElement;
-    const players = (["p1", "p2"] as const).map((id) => ({
+    const preview = root.querySelector<HTMLCanvasElement>("#cal-guide-canvas")?.getContext("2d");
+    let previewAt = -Infinity;
+    const players = (solo ? ["p1"] as const : ["p1", "p2"] as const).map((id) => ({
       id,
       canvas: root.querySelector<HTMLCanvasElement>(`#cal-${id}`)!,
       name: state.profiles[id].name || id.toUpperCase(),
@@ -98,7 +108,7 @@ export class CalibrationScreen {
       camera.hidden = cameraOn;
       camera.disabled = false;
       camera.textContent = "Retry camera";
-      message.textContent = error ?? "Camera on. Both players: hold a thumbs-up until your ready meter fills.";
+      message.textContent = error ?? (solo ? "Camera on. Hold a thumbs-up until your ready meter fills." : "Camera on. Both players: hold a thumbs-up until your ready meters fill.");
     });
 
     const loop = (t: number) => {
@@ -111,8 +121,8 @@ export class CalibrationScreen {
       }
       const sample = snap.poses?.timestampMs ?? -1;
       const live = cameraOn && sample >= 0 && Math.abs(t - sample) < 300;
-      const bothVisible = live && snap.visible.p1 && snap.visible.p2;
-      if (!bothVisible && deadline) {
+      const allVisible = live && players.every(({ id }) => snap.visible[id]);
+      if (!allVisible && deadline) {
         deadline = 0;
         thumb.reset();
       }
@@ -127,14 +137,21 @@ export class CalibrationScreen {
         const announcement = locks[id] === 1 ? `${text} · LOCKED` : text;
         if (status.textContent !== announcement) status.textContent = announcement;
         PlayPanels.fit(canvas);
-        PlayPanels.paint(canvas, video, id, snap.poses, framing === "detected", name, "", null, PLAYER_COLORS[id], null, text);
+        PlayPanels.paint(canvas, video, id, snap.poses, framing === "detected", name, "", null, PLAYER_COLORS[id], null, text, solo);
       }
-      if (bothVisible && locks.bothLocked && !deadline) deadline = t + 3000;
+      if (allVisible && (solo ? locks.p1 === 1 : locks.bothLocked) && !deadline) deadline = t + 3000;
       countdownEl.hidden = !deadline;
       if (deadline) {
-        if (t >= deadline && bothVisible) return proceed();
+        if (t >= deadline && allVisible) return proceed();
         const digit = String(Math.ceil((deadline - t) / 1000));
         if (countdownEl.textContent !== digit) countdownEl.textContent = digit;
+      }
+      if (preview && !deadline && t - previewAt >= 1000 / 30) {
+        previewAt = t;
+        preview.save();
+        preview.clearRect(0, 0, preview.canvas.width, preview.canvas.height);
+        mode.draw(preview);
+        preview.restore();
       }
       raf = requestAnimationFrame(loop);
     };
@@ -142,7 +159,7 @@ export class CalibrationScreen {
 
     root.querySelector('[data-act="back"]')?.addEventListener("click", handlers.back);
     root.querySelector('[data-act="debug"]')?.addEventListener("click", () => {
-      if (!DebugGate.enabled()) return;
+      if (solo || !DebugGate.enabled()) return;
       pose.useSynthetic();
       proceed();
     });
@@ -151,6 +168,7 @@ export class CalibrationScreen {
       dispose: () => {
         disposed = true;
         cancelAnimationFrame(raf);
+        mode.destroy();
         pose.setGesturesEnabled(false);
         if (!handedOff) pose.stopCamera();
       },

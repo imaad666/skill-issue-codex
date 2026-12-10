@@ -44,7 +44,8 @@ const PLAYERS: Partial<Record<ModeId, string>> = {
 export class ModeSelectScreen {
   static render(
     root: HTMLElement,
-    handlers: { pick: (id: ModeId) => void; back: () => void },
+    handlers: { pick: (id: ModeId) => void; back: () => void; setSolo: (on: boolean) => void },
+    solo: boolean,
   ): void {
     const modes = ModeRegistry.meta();
     const glyphs: Record<ModeId, string> = {
@@ -67,7 +68,7 @@ export class ModeSelectScreen {
         <span class="mode-tile__art">${glyphs[mode.id]}</span>
         <span class="mode-tile__name">${mode.name}</span>
         <span class="mode-tile__blurb">${mode.blurb}</span>
-        <span class="mode-tile__bottom"><span>${PLAYERS[mode.id] ?? "2 PLAYERS"} · LOCAL</span><span>${MOVES[mode.id] ?? ""}</span></span>
+        <span class="mode-tile__bottom"><span data-format="${PLAYERS[mode.id] ?? "2 PLAYERS"} · LOCAL">${solo ? "SOLO PRACTICE" : `${PLAYERS[mode.id]} · LOCAL`}</span><span>${MOVES[mode.id] ?? ""}</span></span>
       </button>`;
     };
     root.innerHTML = `
@@ -77,7 +78,10 @@ export class ModeSelectScreen {
             <h2 class="mode-select__title">CHOOSE YOUR<br><span>MODE</span></h2>
             <p class="mode-select__sub">LOCAL ARCADE / SELECT A GAME</p>
           </div>
-          <div class="mode-select__status"><span></span>${modes.length} MODES</div>
+          <div class="mode-select__controls">
+            <button class="btn solo-toggle" data-act="solo" type="button" aria-pressed="${solo}">Solo test <span aria-hidden="true">${solo ? "ON" : "OFF"}</span></button>
+            <div class="mode-select__status"><span></span>${modes.length} MODES</div>
+          </div>
         </header>
         <div class="mode-grid">
           ${modes.map(tile).join("")}
@@ -94,5 +98,15 @@ export class ModeSelectScreen {
       });
     });
     root.querySelector('[data-act="back"]')?.addEventListener("click", handlers.back);
+    const toggle = root.querySelector<HTMLButtonElement>('[data-act="solo"]')!;
+    toggle.addEventListener("click", () => {
+      solo = !solo;
+      handlers.setSolo(solo);
+      toggle.setAttribute("aria-pressed", String(solo));
+      toggle.querySelector("span")!.textContent = solo ? "ON" : "OFF";
+      root.querySelectorAll<HTMLElement>("[data-format]").forEach((el) => {
+        el.textContent = solo ? "SOLO PRACTICE" : el.dataset.format!;
+      });
+    });
   }
 }

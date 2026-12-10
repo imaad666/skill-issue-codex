@@ -28,17 +28,17 @@ export class ResultsScreen {
         <h2 class="panel__title">RESULTS</h2>
         <div class="grid-2">
           <div class="panel" style="position:relative">
-            <div class="stamp stamp--show">${BRAND}</div>
+            ${state.solo ? "" : `<div class="stamp stamp--show">${BRAND}</div>`}
             <div class="results-profiles">
               ${ResultsScreen.profileSummary("p1", state)}
-              ${ResultsScreen.profileSummary("p2", state)}
+              ${state.solo ? "" : ResultsScreen.profileSummary("p2", state)}
             </div>
             <p style="margin-top:48px">Mode: <strong>${r?.modeName ?? "—"}</strong></p>
-            <p>Winner: <strong>${ResultsScreen.escapeHtml(winner)}</strong></p>
+            ${state.solo ? `<p>Practice score: <strong>${r?.scores.p1 ?? 0}</strong></p>` : `<p>Winner: <strong>${ResultsScreen.escapeHtml(winner)}</strong></p>`}
             <p>Sweat score: <strong>${r?.sweat ?? 0}</strong></p>
             <p style="color:var(--brand-muted)">${(r?.notable ?? []).join(" · ") || "No notable moments."}</p>
           </div>
-          <div class="patch-panel">
+          ${state.solo ? `<div class="panel"><h3>SOLO TEST</h3><p>Practice rounds do not apply Patch Notes.</p></div>` : `<div class="patch-panel">
             <div class="patch-panel__badge patch-panel__badge--${
               state.patchBadge === "LIVE" ? "live" : "cached"
             }">${state.patchBadge}</div>
@@ -46,10 +46,10 @@ export class ResultsScreen {
             <pre style="white-space:pre-wrap;margin:0;font-family:var(--font-mono)">${state.patchDiff.join(
               "\n",
             )}</pre>
-          </div>
+          </div>`}
         </div>
         <div class="cta-row" style="justify-content:flex-start">
-          <button class="btn" data-act="again" type="button">Next Round (patched)</button>
+          <button class="btn" data-act="again" type="button">${state.solo ? "Play again" : "Next Round (patched)"}</button>
           <button class="btn btn--lime" data-act="profiles" type="button">Edit Players</button>
           <button class="btn btn--ghost" data-act="title" type="button">Title</button>
         </div>

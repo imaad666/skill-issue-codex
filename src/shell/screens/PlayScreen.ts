@@ -6,7 +6,7 @@ export class PlayScreen {
     video: HTMLVideoElement;
     canvas: HTMLCanvasElement;
     canvasP1: HTMLCanvasElement;
-    canvasP2: HTMLCanvasElement;
+    canvasP2: HTMLCanvasElement | null;
     scoreMain: HTMLElement;
     scoreMeta: HTMLElement;
     arena: HTMLElement;
@@ -22,7 +22,7 @@ export class PlayScreen {
     root.innerHTML = `
       <section class="screen screen--play" style="padding-top:12px">
         <div class="play-layout">
-          <div class="play-arena" id="play-arena">
+          <div class="play-arena${state.solo ? " play-arena--solo" : ""}" id="play-arena">
             <video id="cam" class="play-cam" playsinline muted aria-hidden="true"></video>
             <div class="play-panel play-panel--p1">
               <canvas id="panel-p1"></canvas>
@@ -31,9 +31,9 @@ export class PlayScreen {
               <div class="play-score__main" id="score-main"></div>
               <div class="play-score__meta" id="score-meta"></div>
             </div>
-            <div class="play-panel play-panel--p2">
+            ${state.solo ? "" : `<div class="play-panel play-panel--p2">
               <canvas id="panel-p2"></canvas>
-            </div>
+            </div>`}
             <canvas id="game" class="play-fx" aria-label="Live gameplay guides"></canvas>
             <p id="play-error" class="play-error" role="alert" hidden></p>
             <div class="stamp" id="stamp">${BRAND}</div>
@@ -41,15 +41,15 @@ export class PlayScreen {
           <aside class="hud">
             <div class="hud__block">
               <div class="hud__label">Mode</div>
-              <div id="hud-mode">${state.modeId ?? ""}</div>
+              <div id="hud-mode">${state.solo ? "Solo test" : state.modeId ?? ""}</div>
             </div>
             <div class="hud__block" id="hud-stats"></div>
             <div class="hud__block play-pick" id="exercise-pick" hidden></div>
-            <div class="commentator">
+            <div class="commentator"${state.solo ? " hidden" : ""}>
               <div class="commentator__who">Commentator · ${state.settings.persona}</div>
               <div id="commentator-line">Warming up the roast engine…</div>
             </div>
-            <div class="patch-panel">
+            <div class="patch-panel"${state.solo ? " hidden" : ""}>
               <div class="patch-panel__badge patch-panel__badge--${
                 state.patchBadge === "LIVE" ? "live" : "cached"
               }" id="patch-badge">${state.patchBadge}</div>
@@ -67,7 +67,7 @@ export class PlayScreen {
       video: root.querySelector("#cam") as HTMLVideoElement,
       canvas: root.querySelector("#game") as HTMLCanvasElement,
       canvasP1: root.querySelector("#panel-p1") as HTMLCanvasElement,
-      canvasP2: root.querySelector("#panel-p2") as HTMLCanvasElement,
+      canvasP2: root.querySelector<HTMLCanvasElement>("#panel-p2"),
       scoreMain: root.querySelector("#score-main") as HTMLElement,
       scoreMeta: root.querySelector("#score-meta") as HTMLElement,
       arena: root.querySelector("#play-arena") as HTMLElement,

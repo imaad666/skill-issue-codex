@@ -2,7 +2,8 @@ import { Mode, ModeId } from "../modes/Mode";
 
 /** Formats the centred play-screen score from mode HUD — no game logic. */
 export class PlayScore {
-  static mainLine(mode: Mode, hud: Record<string, string | number>): string {
+  static mainLine(mode: Mode, hud: Record<string, string | number>, solo = false): string {
+    if (solo) return String(hud.p2hp ?? hud.p1reps ?? hud.p1dist ?? hud.p1tell ?? hud.p1 ?? hud.distance ?? hud.score ?? "—");
     const n = (k: string) => {
       const v = hud[k];
       return typeof v === "number" ? v : Number(v);
@@ -24,11 +25,12 @@ export class PlayScore {
     return mode.name.toUpperCase();
   }
 
-  static metaLine(hud: Record<string, string | number>): string {
+  static metaLine(hud: Record<string, string | number>, solo = false): string {
     const bits: string[] = [];
-    if (hud.p1dist !== undefined) bits.push("METRES");
-    if (hud.distance !== undefined && hud.hits !== undefined) bits.push("RUN · CASTS");
-    if (hud.score !== undefined) bits.push("TEAM SCORE");
+    if (solo) bits.push(hud.p2hp !== undefined ? "TARGET HP" : "SOLO TEST");
+    if (!solo && hud.p1dist !== undefined) bits.push("METRES");
+    if (!solo && hud.distance !== undefined && hud.hits !== undefined) bits.push("RUN · CASTS");
+    if (hud.score !== undefined) bits.push(solo ? "SCORE" : "TEAM SCORE");
     if (hud.round !== undefined) bits.push(`R${hud.round}`);
     if (hud.exercise !== undefined) bits.push(String(hud.exercise));
     if (hud.pose !== undefined) bits.push(String(hud.pose));

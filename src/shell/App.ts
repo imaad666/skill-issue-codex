@@ -8,6 +8,7 @@ import { DebugGate } from "../pose/DebugGate";
 import { DebugOverlay } from "../pose/DebugOverlay";
 import { PoseEngine } from "../pose/PoseEngine";
 import { PatchNotes } from "../patch/PatchNotes";
+import { RuleCardFactory } from "../patch/RuleCard";
 import { PlayerId } from "../pose/types";
 import { AppState, AppStateFactory, SettingsState } from "./AppState";
 import { PlayPanels } from "./PlayPanels";
@@ -23,7 +24,7 @@ import { TitleScreen } from "./screens/TitleScreen";
 export class App {
   private static readonly GUIDE_WIDTH = 800;
   private static readonly GUIDE_HEIGHT = 360;
-  private state: AppState = AppStateFactory.initial();
+  private state: AppState = AppStateFactory.initial(window.location.search);
   private readonly pose = new PoseEngine();
   private readonly commentator = new Commentator();
   private patch!: PatchNotes;
@@ -46,10 +47,8 @@ export class App {
     );
   }
 
-  async start(): Promise<void> {
+  start(): void {
     this.renderChrome();
-    this.screenEl().textContent = "Loading body tracking…";
-    await this.pose.init();
     this.pose.start();
     if (this.bootstrapProof()) return;
     this.navigate("title");
@@ -108,7 +107,7 @@ export class App {
       case "title":
         TitleScreen.render(
           el,
-          () => this.navigate("profiles"),
+          () => this.navigate(this.state.solo ? "modes" : "profiles"),
           () => this.navigate("settings"),
         );
         this.setMeta("TITLE");
@@ -130,7 +129,14 @@ export class App {
             this.navigate("calibration");
           },
           back: () => this.navigate("title"),
-        });
+          setSolo: (on) => {
+            this.state.solo = on;
+            const url = new URL(window.location.href);
+            if (on) url.searchParams.set("solo", "1");
+            else url.searchParams.delete("solo");
+            window.history.replaceState(window.history.state, "", url);
+          },
+        }, this.state.solo);
         this.setMeta("MODE SELECT");
         break;
       case "calibration": {
@@ -157,7 +163,7 @@ export class App {
           profiles: () => this.navigate("profiles"),
           title: () => this.navigate("title"),
         });
-        this.setMeta("RESULTS · PATCH NOTES");
+        this.setMeta(this.state.solo ? "SOLO TEST · RESULTS" : "RESULTS · PATCH NOTES");
         break;
       case "settings":
         SettingsScreen.render(el, this.state, {
@@ -197,14 +203,17 @@ export class App {
     this.pose.setSplit(this.mode.split);
     this.canvasP1 = ui.canvasP1;
     this.canvasP2 = ui.canvasP2;
+    const solo = this.state.solo;
+    const rules = solo ? RuleCardFactory.defaults() : this.state.rules;
     this.mode.setup({
       width: App.GUIDE_WIDTH,
       height: App.GUIDE_HEIGHT,
-      rules: this.state.rules,
-      localSplit: true,
+      rules,
+      localSplit: !solo,
+      solo,
       cameraAspect: video.videoHeight ? video.videoWidth / video.videoHeight : undefined,
     });
-    this.mode.applyRules(this.state.rules);
+    this.mode.applyRules(rules);
 
     if (id === "boxing" || id === "saber" || id === "spells") this.pose.setSyntheticStyle("fighter");
     else if (id === "reps" || id === "platformer" || id === "runner") this.pose.setSyntheticStyle("squatter");
@@ -214,7 +223,7 @@ export class App {
 
     ui.quitBtn.addEventListener("click", () => void this.finishMatch(true));
     ui.retry.addEventListener("click", () => this.navigate("calibration"));
-    this.setMeta(`PLAY · ${this.mode.name}`);
+    this.setMeta(`${solo ? "SOLO TEST" : "PLAY"} · ${this.mode.name}`);
     this.lastFrame = performance.now();
     const loop = (t: number) => {
       if (!this.playMounted) return;
@@ -234,7 +243,8 @@ export class App {
     dt: number,
     ui: ReturnType<typeof PlayScreen.render>,
   ): void {
-    if (!this.mode || !this.canvas || !this.canvasP1 || !this.canvasP2) return;
+    if (!this.mode || !this.canvas || !this.canvasP1) return;
+    const solo = this.state.solo;
     const snap = this.pose.getSnapshot();
     const sample = snap.poses?.timestampMs ?? -1;
     const live = sample >= 0 && Math.abs(this.lastFrame - sample) < 300;
@@ -242,14 +252,14 @@ export class App {
     this.lastPoseSample = sample;
     if (!this.ending && !snap.error) {
       this.mode.update(dt, live ? snap.features : [], events, null);
-      this.commentator.observe(events);
+      if (!solo) this.commentator.observe(events);
     }
     ui.error.hidden = !snap.error;
     ui.retry.hidden = !snap.error || this.ending;
     if (ui.error.textContent !== snap.error) ui.error.textContent = snap.error ?? "";
 
     PlayPanels.fit(this.canvasP1);
-    PlayPanels.fit(this.canvasP2);
+    if (this.canvasP2) PlayPanels.fit(this.canvasP2);
     this.fitCanvas(this.canvas);
 
     const hud = this.mode.getHud();
@@ -265,8 +275,9 @@ export class App {
       PLAYER_COLORS.p1,
       this.mode.id,
       PlayPanels.status(live ? snap.framing.p1 : "missing"),
+      solo,
     );
-    PlayPanels.paint(
+    if (this.canvasP2) PlayPanels.paint(
         this.canvasP2,
         ui.video,
         "p2",
@@ -280,9 +291,9 @@ export class App {
         PlayPanels.status(live ? snap.framing.p2 : "missing"),
       );
 
-    const score = PlayScore.mainLine(this.mode, hud);
+    const score = PlayScore.mainLine(this.mode, hud, solo);
     if (ui.scoreMain.textContent !== score) ui.scoreMain.textContent = score;
-    const meta = PlayScore.metaLine(hud);
+    const meta = PlayScore.metaLine(hud, solo);
     if (ui.scoreMeta.textContent !== meta) ui.scoreMeta.textContent = meta;
 
     const ctx = this.canvas.getContext("2d");
@@ -306,7 +317,7 @@ export class App {
       ui.hud.textContent = hudText;
       this.lastHud = hudText;
     }
-    ui.commentator.textContent = this.commentator.getLine();
+    if (!solo) ui.commentator.textContent = this.commentator.getLine();
 
     if (this.mode instanceof RepRival && this.mode.getAwaitingPick()) {
       ui.pick.hidden = false;
@@ -348,11 +359,11 @@ export class App {
   private async finishMatch(forced: boolean): Promise<void> {
     if (this.ending || !this.mode) return;
     this.ending = true;
-    PlayScreen.showStamp(this.screenEl());
+    if (!this.state.solo) PlayScreen.showStamp(this.screenEl());
 
     const result = this.mode.getResult();
     void forced;
-    this.commentator.matchEnd(String(result.winner));
+    if (!this.state.solo) this.commentator.matchEnd(String(result.winner));
 
     this.state.lastResult = {
       winner: String(result.winner),
@@ -361,6 +372,10 @@ export class App {
       sweat: result.sweat,
       modeName: this.mode.name,
     };
+    if (this.state.solo) {
+      this.navigate("results");
+      return;
+    }
 
     let loser: PlayerId = "p2";
     if (result.winner === "p1") loser = "p2";
