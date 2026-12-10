@@ -30,31 +30,31 @@
 
 ## Games
 
-### Boxing — Fist Fight
+### <img src="src/assets/modes/fist-fight.svg" width="32" alt="" /> Boxing — Fist Fight
 
 A best-of-three boxing duel. Throw punches, guard against incoming hits, and lean to dodge. Solo practice lets one player spar against a target.
 
 **Body:** Upper body, including arms and torso.
 
-### Reps — Rep Rival
+### <img src="src/assets/modes/rep-rival.svg" width="32" alt="" /> Reps — Rep Rival
 
 Choose an exercise and race to complete repetitions. In solo, the lineup shows all five 15-second sets: squats, jumping jacks, high knees, air punches, and lunges. In duo, the loser picks the next move and gets a handicap.
 
 **Body:** Full body, with movement from arms, torso, and legs.
 
-### JUST DANCE
+### <img src="src/assets/modes/just-dance.svg" width="32" alt="" /> JUST DANCE
 
 Pick a routine during camera setup and follow the 3D dancer. Both players follow the same guide and get separate match meters, judgments, and scores. Routines keep their original timing and do not bundle music.
 
 **Body:** Full body.
 
-### Rhythm
+### <img src="src/assets/modes/rhythm.svg" width="32" alt="" /> Rhythm
 
 Follow the beat lane, with one cue per second. Finish the move as it reaches your hit line: cross your forearms to block, drive your fist up for an uppercut, or sweep it across your chest for a hook.
 
 **Body:** Upper body, especially arms and torso.
 
-### Saber
+### <img src="src/assets/modes/saber.svg" width="32" alt="" /> Saber
 
 A two-player knockout duel: sweep your hand to strike and cross your arms to guard. In solo, target HP, hits, and total damage show whether your swings landed.
 
@@ -62,37 +62,37 @@ To use a phone as P1's saber, open `/?saber-marker=1` on the phone using the gam
 
 **Body:** Upper body, especially arms and torso.
 
-### Platformer
+### <img src="src/assets/modes/platformer.svg" width="32" alt="" /> Platformer
 
 Clear a side-scrolling course by running in place, crouching under bars, and jumping over blocks.
 
 **Body:** Legs and torso.
 
-### Runner
+### <img src="src/assets/modes/runner.svg" width="32" alt="" /> Runner
 
 An asymmetric duel. Player 1 steers, jumps, and dodges through the course; Player 2 punches to place obstacles. Pickups add a few arcade twists.
 
 **Body:** Full body for the runner, with upper-body punches for the saboteur.
 
-### Spells
+### <img src="src/assets/modes/spells.svg" width="32" alt="" /> Spells
 
 Trace a shape with one hand and pause to cast. Start with Bolt: draw a wide straight line, then hold still for a moment. The game reports whether the spell cast or tracking lost your hand. If your wrist keeps disappearing, face a light.
 
 **Body:** Upper body, using hand and arm movement.
 
-### Freeze
+### <img src="src/assets/modes/freeze.svg" width="32" alt="" /> Freeze
 
 Move naturally while the game learns your baseline, then hold still. The first player whose movement breaks the freeze loses.
 
 **Body:** Full body.
 
-### Pose
+### <img src="src/assets/modes/pose.svg" width="32" alt="" /> Pose
 
 Copy the on-screen pose and hold it. Closer, steadier matches score more.
 
 **Body:** Full body.
 
-### Keys
+### <img src="src/assets/modes/keys.svg" width="32" alt="" /> Keys
 
 Perform movements to press mapped keys and control the miniature runners. Lean, jump, squat, and punch to play.
 
