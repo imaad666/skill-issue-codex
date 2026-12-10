@@ -74,7 +74,15 @@ export class CalibrationScreen {
     const camera = root.querySelector('[data-act="camera"]') as HTMLButtonElement;
     const countdownEl = root.querySelector("#countdown") as HTMLElement;
     const preview = root.querySelector<HTMLCanvasElement>("#cal-guide-canvas")?.getContext("2d");
-    let previewAt = -Infinity;
+    const paintPreview = () => {
+      if (!preview) return;
+      preview.save();
+      preview.clearRect(0, 0, preview.canvas.width, preview.canvas.height);
+      mode.draw(preview);
+      preview.restore();
+    };
+    paintPreview();
+    let previewAt = performance.now();
     const players = (solo ? ["p1"] as const : ["p1", "p2"] as const).map((id) => ({
       id,
       canvas: root.querySelector<HTMLCanvasElement>(`#cal-${id}`)!,
@@ -148,10 +156,7 @@ export class CalibrationScreen {
       }
       if (preview && !deadline && t - previewAt >= 1000 / 30) {
         previewAt = t;
-        preview.save();
-        preview.clearRect(0, 0, preview.canvas.width, preview.canvas.height);
-        mode.draw(preview);
-        preview.restore();
+        paintPreview();
       }
       raf = requestAnimationFrame(loop);
     };

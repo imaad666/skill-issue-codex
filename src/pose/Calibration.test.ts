@@ -31,3 +31,14 @@ test("calibration requires a full hold from each player and clears broken holds"
   lock.reset("p1");
   assert.deepEqual(lock.update({}, 0), { p1: 0, p2: 1, bothLocked: false });
 });
+
+test("solo mirrors the complete frame without clipping either side", () => {
+  const full = SplitLayout.fullWindow();
+  assert.deepEqual(SplitLayout.displayWindow("p1", true), full);
+  const p = SplitLayout.project("p1", 1280, 720, 800, 400, true);
+  assert.deepEqual(p.source, { x: 0, width: 1280 });
+  assert.equal(p.mapX(0), p.x + p.width);
+  assert.equal(p.mapX(.5), 400);
+  assert.equal(p.mapX(1), p.x);
+  assert.equal(p.mapY(.5), 200);
+});
