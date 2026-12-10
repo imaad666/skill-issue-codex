@@ -34,10 +34,7 @@ export class StillnessBaseline {
 
   computeFromSamples(samples: number[]): boolean {
     if (samples.length < StillnessBaseline.MIN_FRAMES) return false;
-    const start = 0;
-    const settled = samples.slice(Math.floor((StillnessBaseline.WARMUP_MS / FREEZE_SAMPLE_MS) * start));
-    const pool = settled.length >= StillnessBaseline.MIN_FRAMES ? settled : samples;
-    this.headMotion = Math.max(StillnessBaseline.median(pool), 1e-6);
+    this.headMotion = Math.max(StillnessBaseline.median(samples), 1e-6);
     this.calibratedAt = performance.now();
     return true;
   }
@@ -76,20 +73,26 @@ export class TellFusion {
   }
 }
 
-/** Stillness duel: last to move loses. */
+/** Stillness duel: first to move loses. */
 export class Freeze implements Mode {
   private static readonly CALIBRATE_MS = 3000;
   private static readonly COUNTDOWN_MS = 3000;
+  private static readonly HOLD_MS = 12000;
+  private static readonly TRACKING_GRACE_MS = 1000;
 
   readonly id = "freeze" as const;
   readonly name = "Freeze";
-  readonly blurb = "Calibrate, then hold still. Last to move loses.";
+  readonly blurb = "Move naturally to calibrate, then freeze. First to move loses.";
   readonly players = 2 as const;
   readonly split = { type: "hard" as const, marginPct: 0.05 };
 
   private rules!: RuleCard;
   private phase: Phase = "calibrate";
+  private width = 0;
+  private height = 0;
+  private tracked = { p1: false, p2: false };
   private elapsed = 0;
+  private trackingLostMs = 0;
   private baseline: Record<PlayerId, StillnessBaseline> = { p1: new StillnessBaseline(), p2: new StillnessBaseline() };
   private calSamples: Record<PlayerId, number[]> = { p1: [], p2: [] };
   private holdSamples: Record<PlayerId, number[]> = { p1: [], p2: [] };
@@ -103,8 +106,12 @@ export class Freeze implements Mode {
 
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
+    this.width = ctx.width;
+    this.height = ctx.height;
+    this.tracked = { p1: false, p2: false };
     this.phase = "calibrate";
     this.elapsed = 0;
+    this.trackingLostMs = 0;
     this.baseline = { p1: new StillnessBaseline(), p2: new StillnessBaseline() };
     this.calSamples = { p1: [], p2: [] };
     this.holdSamples = { p1: [], p2: [] };
@@ -121,13 +128,16 @@ export class Freeze implements Mode {
     this.rules = rules;
   }
 
-  private maybeSample(now: number, features: PlayerFeatures[]): void {
-    if (now - this.lastSampleAt < FREEZE_SAMPLE_MS) return;
-    this.lastSampleAt = now;
+  private maybeSample(features: PlayerFeatures[]): void {
+    if (this.elapsed - this.lastSampleAt < FREEZE_SAMPLE_MS) return;
+    this.lastSampleAt = this.elapsed;
     for (const f of features) {
       const m = StillnessBaseline.motionFromFeatures(f);
       if (this.phase === "calibrate") this.calSamples[f.player].push(m);
-      if (this.phase === "hold") this.holdSamples[f.player].push(m);
+      if (this.phase === "hold") {
+        this.holdSamples[f.player].push(m);
+        if (this.holdSamples[f.player].length > StillnessBaseline.MIN_DECISION_FRAMES) this.holdSamples[f.player].shift();
+      }
     }
   }
 
@@ -139,16 +149,30 @@ export class Freeze implements Mode {
 
   update(dtMs: number, features: PlayerFeatures[], _events: PoseEvent[], _poses: FramePoses | null): void {
     if (this.finished) return;
+    const observed = features.filter((f) => f.limbDirections[8] && f.arms.left && f.arms.right);
+    this.tracked = {
+      p1: observed.some((f) => f.player === "p1"),
+      p2: observed.some((f) => f.player === "p2"),
+    };
+    if (!this.tracked.p1 || !this.tracked.p2) {
+      if (this.phase === "hold") {
+        this.trackingLostMs += dtMs;
+        if (this.trackingLostMs >= Freeze.TRACKING_GRACE_MS) {
+          this.notable.push("round void: tracking lost");
+          this.finish("draw");
+        }
+      }
+      return;
+    }
+    this.trackingLostMs = 0;
     this.elapsed += dtMs;
-    this.sweat += features.reduce((s, f) => s + f.energy, 0) * (this.rules.speedMultiplier || 1);
-    const now = performance.now();
-    this.maybeSample(now, features);
+    this.sweat += observed.reduce((s, f) => s + f.energy, 0) * (this.rules.speedMultiplier || 1);
+    this.maybeSample(observed);
 
     if (this.phase === "calibrate") {
-      if (this.elapsed >= Freeze.CALIBRATE_MS) {
-        for (const p of ["p1", "p2"] as PlayerId[]) {
-          this.baseline[p].computeFromSamples(this.calSamples[p]);
-        }
+      if (this.elapsed >= Freeze.CALIBRATE_MS &&
+          this.baseline.p1.computeFromSamples(this.calSamples.p1) &&
+          this.baseline.p2.computeFromSamples(this.calSamples.p2)) {
         this.phase = "countdown";
         this.elapsed = 0;
         this.holdSamples = { p1: [], p2: [] };
@@ -167,70 +191,94 @@ export class Freeze implements Mode {
     }
 
     if (this.phase === "hold") {
-      for (const f of features) {
+      for (const f of observed) {
         const usual = this.baseline[f.player].decidingMotion() ?? this.baseline[f.player].headMotion;
-        const current = this.holdMean(f.player) || StillnessBaseline.motionFromFeatures(f);
+        const latest = StillnessBaseline.motionFromFeatures(f);
+        const samples = this.holdSamples[f.player];
+        const current = samples.length ? (this.holdMean(f.player) * samples.length + latest) / (samples.length + 1) : latest;
         const ratio = TellFusion.motionRatio(current, usual);
-        const ev = TellFusion.freezeEvidence(ratio, usual);
+        const ev = TellFusion.freezeEvidence(TellFusion.motionRatio(latest, usual), usual);
         this.tell[f.player] = ev.tell;
         if (TellFusion.movedEnough(ratio, usual) && this.broke[f.player] === 0) {
-          this.broke[f.player] = performance.now();
+          this.broke[f.player] = this.elapsed;
           this.notable.push(`${f.player} moved`);
         }
       }
 
       const bothBroke = this.broke.p1 > 0 && this.broke.p2 > 0;
-      const holdLong = this.elapsed > 12000;
+      const holdLong = this.elapsed >= Freeze.HOLD_MS;
       if (bothBroke || holdLong) {
         for (const p of ["p1", "p2"] as PlayerId[]) {
           this.baseline[p].noteHoldWindow(this.holdMean(p));
         }
-        this.phase = "done";
-        this.finished = true;
         let winner: PlayerId | "draw" = "draw";
         if (this.broke.p1 && this.broke.p2) {
           winner = this.broke.p1 > this.broke.p2 ? "p1" : this.broke.p2 > this.broke.p1 ? "p2" : "draw";
         } else if (this.broke.p1) winner = "p2";
         else if (this.broke.p2) winner = "p1";
         else winner = "draw";
-        this.result = {
-          winner,
-          scores: {
-            p1: Math.round(this.tell.p1 * 100),
-            p2: Math.round(this.tell.p2 * 100),
-          },
-          notable: this.notable.slice(-6),
-          sweat: Math.round(this.sweat),
-        };
+        this.finish(winner);
       }
     }
   }
 
+  private finish(winner: PlayerId | "draw"): void {
+    this.phase = "done";
+    this.finished = true;
+    this.result = {
+      winner,
+      scores: { p1: Math.round(this.tell.p1 * 100), p2: Math.round(this.tell.p2 * 100) },
+      notable: this.notable.slice(-6),
+      sweat: Math.round(this.sweat),
+    };
+  }
+
   draw(ctx: CanvasRenderingContext2D): void {
-    const w = ctx.canvas.width;
-    const h = ctx.canvas.height;
+    const w = this.width;
+    const h = this.height;
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.fillRect(0, 0, w, 72);
-    ctx.font = CanvasFonts.hud(16);
+    ctx.fillStyle = "#14151c";
+    ctx.fillRect(0, 0, w, h);
+    ctx.textAlign = "center";
+    ctx.font = CanvasFonts.title(30);
     ctx.fillStyle = "#f4f4f0";
 
-    let title = "CALIBRATING…";
-    if (this.phase === "countdown") title = `FREEZE IN ${Math.ceil((Freeze.COUNTDOWN_MS - this.elapsed) / 1000)}`;
-    if (this.phase === "hold") title = "HOLD STILL";
-    if (this.phase === "done") title = "DONE";
-    ctx.fillText(title, 16, 28);
+    const tracking = this.tracked.p1 && this.tracked.p2;
+    const title = this.finished ? "ROUND OVER" : !tracking ? "STEP INTO FRAME" :
+      this.phase === "calibrate" ? "MOVE NATURALLY" : this.phase === "countdown" ? "GET READY TO FREEZE" : "HOLD STILL";
+    const detail = this.finished ? "" : !tracking ? "Both players must stay visible" :
+      this.phase === "calibrate" ? "Shift and move your arms to measure normal motion" :
+      this.phase === "countdown" ? `Freeze in ${Math.max(1, Math.ceil((Freeze.COUNTDOWN_MS - this.elapsed) / 1000))}…` :
+      `${Math.max(0, Math.ceil((Freeze.HOLD_MS - this.elapsed) / 1000))}s  ·  First to move loses`;
+    ctx.fillText(title, w / 2, h * 0.23, w - 32);
+    ctx.font = CanvasFonts.label(19);
+    ctx.fillText(detail, w / 2, h * 0.23 + 35, w - 32);
 
-    const meter = (label: string, v: number, y: number) => {
-      ctx.fillText(label, 16, y);
-      ctx.strokeStyle = "#888";
-      ctx.strokeRect(120, y - 12, w - 140, 14);
-      ctx.fillStyle = v > 0.6 ? "#4f4" : "#f84";
-      ctx.fillRect(120, y - 12, (w - 140) * v, 14);
-    };
-    meter("P1 tell", this.tell.p1, 52);
-    meter("P2 tell", this.tell.p2, h - 40);
+    (["p1", "p2"] as const).forEach((id, i) => {
+      const color = i ? "#d1fa62" : "#ff9866";
+      const left = w / 2 * i + 22;
+      const cardW = w / 2 - 44;
+      const y = h * 0.48;
+      const moved = this.broke[id] > 0;
+      const status = !this.tracked[id] ? "NOT TRACKED" : moved ? "! MOVED" :
+        this.phase === "calibrate" ? "MEASURING" : this.phase === "countdown" ? "READY" : "• STILL";
+      const value = this.phase === "calibrate" ? Math.min(1, this.calSamples[id].length / (Freeze.CALIBRATE_MS / FREEZE_SAMPLE_MS)) :
+        this.phase === "countdown" ? 1 : this.tell[id];
+      ctx.fillStyle = "#272a36";
+      ctx.fillRect(left, y, cardW, h * 0.35);
+      ctx.fillStyle = color;
+      ctx.font = CanvasFonts.title(23);
+      ctx.fillText(`P${i + 1}`, left + cardW / 2, y + 32);
+      ctx.fillStyle = moved ? "#f46d83" : "#f4f4f0";
+      ctx.font = CanvasFonts.label(17);
+      ctx.fillText(status, left + cardW / 2, y + 60);
+      ctx.fillStyle = "#414454";
+      ctx.fillRect(left + 16, y + 76, cardW - 32, 12);
+      if (this.tracked[id]) {
+        ctx.fillStyle = moved ? "#f46d83" : color;
+        ctx.fillRect(left + 16, y + 76, (cardW - 32) * value, 12);
+      }
+    });
     ctx.restore();
   }
 
@@ -250,7 +298,7 @@ export class Freeze implements Mode {
   }
 
   getHud(): Record<string, string | number> {
-    return { phase: this.phase, p1tell: this.tell.p1, p2tell: this.tell.p2 };
+    return { phase: this.phase, p1tell: `${Math.round(this.tell.p1 * 100)}%`, p2tell: `${Math.round(this.tell.p2 * 100)}%` };
   }
 
   destroy(): void {}
