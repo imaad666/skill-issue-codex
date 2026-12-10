@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="currentColor" aria-hidden="true">
+  <defs><pattern id="fist-pixels" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="currentColor"/></pattern></defs>
+  <path fill="url(#fist-pixels)" d="M20 40h8V24h8V16h16v8h8v8h8v8h8v16h-8v8H60v8H36v-8h-8v-8h-8V40zm16-8v8h8v-8h-8zm16 0v8h8v-8H52z"/>
+  <path fill="url(#fist-pixels)" d="M12 48h8v16h8v8h8v8h28v-8h8v-8h8v-8h8V40h-8v16h-8v8h-8v8H36v-8h-8v-8h-8V40h-8z"/>
+</svg>
