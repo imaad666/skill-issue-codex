@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/pose/*.test.ts src/modes/*.test.ts",
+    "test": "node --import tsx --test src/pose/*.test.ts src/modes/*.test.ts src/commentator/*.test.ts",
     "preview": "vite preview",
     "server": "tsx server/index.ts",
     "server:dev": "tsx watch server/index.ts"

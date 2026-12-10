@@ -1,8 +1,7 @@
-import type { PlayerId } from "../pose/types";
 import timing from "./roast-voice.json";
 import type { RoastClip } from "./RoastClips";
 
-type Lane = PlayerId | "center";
+type VoicePlayback = { playerCall: boolean; stop: () => void };
 
 export class RoastAudio {
   private static readonly url = new URL("../assets/roast-voice.mp3", import.meta.url);
@@ -10,7 +9,10 @@ export class RoastAudio {
   private context?: AudioContext;
   private sprite?: AudioBuffer;
   private loading = false;
-  private readonly playing = new Map<Lane, AudioBufferSourceNode>();
+  private playing?: VoicePlayback;
+  private quietUntil = -Infinity;
+
+  constructor(private readonly now: () => number = () => performance.now()) {}
 
   /** Call from a trusted gesture, before the click animation replays it. */
   prepare(): void {
@@ -38,38 +40,64 @@ export class RoastAudio {
   play(clip: RoastClip): void {
     const context = this.context;
     const clipTiming = RoastAudio.timing[clip.id];
-    const lane = clip.player ?? "center";
-    if (!context || context.state !== "running" || !context.createStereoPanner ||
-        !this.sprite || !clipTiming || this.playing.has(lane)) return;
+    if (!context || context.state !== "running" || !this.sprite || !clipTiming || this.busy()) return;
 
     const source = context.createBufferSource();
-    const pan = context.createStereoPanner();
-    pan.pan.value = lane === "p1" ? -1 : lane === "p2" ? 1 : 0;
+    const gain = context.createGain();
+    gain.gain.value = .72;
     source.buffer = this.sprite;
-    source.connect(pan).connect(context.destination);
-    source.onended = () => {
-      if (this.playing.get(lane) === source) this.playing.delete(lane);
+    source.connect(gain).connect(context.destination);
+    const playback = { playerCall: clip.player !== undefined, stop: () => source.stop() };
+    const finish = () => {
+      this.release(playback);
       source.disconnect();
-      pan.disconnect();
+      gain.disconnect();
     };
-    this.playing.set(lane, source);
-    source.start(0, clipTiming.offset, clipTiming.duration);
+    source.onended = finish;
+    this.playing = playback;
+    try {
+      source.start(0, clipTiming.offset, clipTiming.duration);
+    } catch {
+      finish();
+    }
+  }
+
+  speak(text: string): void {
+    if (typeof window === "undefined" || typeof SpeechSynthesisUtterance === "undefined" || this.busy()) return;
+    const speech = window.speechSynthesis;
+    if (!speech) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = .95;
+    utterance.volume = .72;
+    const playback = { playerCall: true, stop: () => speech.cancel() };
+    utterance.onend = utterance.onerror = () => this.release(playback);
+    this.playing = playback;
+    try {
+      speech.speak(utterance);
+    } catch {
+      this.release(playback);
+    }
   }
 
   stopPlayers(): void {
-    this.stop("p1");
-    this.stop("p2");
+    if (this.playing?.playerCall) this.stopAll();
   }
 
   stopAll(): void {
-    this.stopPlayers();
-    this.stop("center");
+    const playback = this.playing;
+    if (!playback) return;
+    this.release(playback);
+    playback.stop();
   }
 
-  private stop(lane: Lane): void {
-    const source = this.playing.get(lane);
-    if (!source) return;
-    this.playing.delete(lane);
-    source.stop();
+  private busy(): boolean {
+    const speech = typeof window === "undefined" ? undefined : window.speechSynthesis;
+    return !!(this.playing || speech?.speaking || speech?.pending || this.now() < this.quietUntil);
+  }
+
+  private release(playback: VoicePlayback): void {
+    if (this.playing !== playback) return;
+    this.playing = undefined;
+    this.quietUntil = this.now() + 500;
   }
 }

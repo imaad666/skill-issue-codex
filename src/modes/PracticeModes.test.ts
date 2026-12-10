@@ -10,6 +10,7 @@ import { Rhythm, RhythmEngine } from "./Rhythm";
 import type { GameFeedback } from "./Mode";
 import { Saber } from "./Saber";
 import { RepRival } from "./RepRival";
+import { Runner } from "./Runner";
 import { ModeRegistry } from "./registry";
 import { DanceGuide, type DanceRoutine } from "./DanceGuide";
 
@@ -150,9 +151,44 @@ test("Saber practice registers both bare-hand and phone-marker swings on the tar
   }
 });
 
-test("all ten practice modes finish from P1 tracking alone, without any P2 samples", async () => {
+test("Runner awards P2 pickup points for a timed punch in the matching lane", () => {
+  const mode = new Runner();
+  const p1 = PracticeSamples.features("p1");
+  const p2 = PracticeSamples.features("p2");
+  const punch = { type: "punch", player: "p2", timestampMs: 2316, strength: 1 } as const;
+  mode.setup({ ...PracticeSamples.ctx, solo: false });
+  mode.update(1800, [p1, p2], [], null);
+  mode.update(500, [p1, p2], [], null);
+  mode.update(16, [p1, p2], [punch], null);
+  assert.equal(mode.getHud().p2items, 1);
+  assert.equal(mode.getHud().casts, 0);
+  assert.equal(mode.getResult().scores.p2, 50);
+  assert.equal(mode.getResult().winner, "p2");
+  mode.update(16, [p1, p2], [punch], null);
+  assert.equal(mode.getResult().scores.p2, 50);
+  mode.update(60_000, [], [], null);
+  assert.equal(mode.getResult().scores.p2, 50);
+  assert.equal(mode.getResult().winner, "p2");
+});
+
+test("Runner still casts in a different lane and leaves the pickup for P1", () => {
+  const mode = new Runner();
+  const p1 = PracticeSamples.features("p1");
+  const p2 = { ...PracticeSamples.features("p2"), lean: .3 };
+  mode.setup({ ...PracticeSamples.ctx, solo: false });
+  mode.update(1800, [p1, p2], [], null);
+  mode.update(500, [p1, p2], [], null);
+  mode.update(16, [p1, p2], [{ type: "punch", player: "p2", timestampMs: 2316, strength: 1 }], null);
+  assert.equal(mode.getHud().casts, 1);
+  assert.equal(mode.getHud().p2items, 0);
+  for (let i = 0; i < 18; i++) mode.update(100, [p1, p2], [], null);
+  assert.equal(mode.getHud().items, 1);
+  assert.equal(mode.getResult().scores.p2, 0);
+});
+
+test("all nine practice modes finish from P1 tracking alone, without any P2 samples", async () => {
   const modes = ModeRegistry.list().map((mode) => mode.id === "just-dance" ? new JustDance(loadDance) : mode);
-  assert.deepEqual(modes.map((mode) => mode.id), ["boxing", "reps", "just-dance", "rhythm", "saber", "platformer", "runner", "freeze", "pose", "keys"]);
+  assert.deepEqual(modes.map((mode) => mode.id), ["boxing", "reps", "just-dance", "rhythm", "saber", "platformer", "runner", "freeze", "pose"]);
   for (const mode of modes) {
     mode.setup(PracticeSamples.ctx);
     if (mode instanceof JustDance) await mode.selectRoutine(1);

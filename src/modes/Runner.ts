@@ -33,7 +33,7 @@ const PICKUPS = {
 } as const;
 type PickupKind = keyof typeof PICKUPS;
 type Pickup = { kind: PickupKind; lane: Lane; x: number };
-type CourseCue = { at: number; lane: number; x: number; color: string; label?: string };
+type CourseCue = { at: number; lane: number; x: number; color: string; label?: string; pickupIntercept?: boolean };
 
 /** Exact critically damped spring and parabolic jump from the source runner motion. */
 class RunnerSpring {
@@ -156,7 +156,7 @@ class RunnerTrack {
 export class Runner implements Mode {
   readonly id = "runner" as const;
   readonly name = "Runner";
-  readonly blurb = "P1 runs and dodges; P2 punches to place obstacles. 60s round.";
+  readonly blurb = "P1 runs and dodges. P2 punches to grab pickups or place obstacles.";
   readonly players = 2 as const;
   readonly split = { type: "hard" as const, marginPct: 0.05 };
 
@@ -174,6 +174,7 @@ export class Runner implements Mode {
   private hitUntil = 0;
   private runnerX = 0;
   private items = 0;
+  private intercepted = 0;
   private pickup: Pickup | null = null;
   private bag = new PickupBag();
   private nextPickupAt = 0;
@@ -191,13 +192,16 @@ export class Runner implements Mode {
   private obstacles: Obstacle[] = [];
   private elapsed = 0;
   private finished = false;
-  private result: ModeResult | null = null;
   private notable: string[] = [];
   private sweat = 0;
   private readonly durationMs = 60000;
   private lastPunchMs = -Infinity;
   private lastPunchTimestamp = -Infinity;
   private static readonly JUMP_MS = 550;
+  private static readonly PICKUP_POINTS = 50;
+  private static readonly HIT_POINTS = 30;
+  private static readonly AIM_Y = .57;
+  private static readonly AIM_DISTANCE = (.8 - Runner.AIM_Y) * 350 / .72;
 
   static guideMarkup(): string {
     return `<div class="cal-pickups">${
@@ -228,6 +232,7 @@ export class Runner implements Mode {
     this.hitUntil = 0;
     this.runnerX = 0;
     this.items = 0;
+    this.intercepted = 0;
     this.pickup = null;
     this.bag = new PickupBag();
     this.nextPickupAt = 1800;
@@ -251,7 +256,6 @@ export class Runner implements Mode {
     this.obstacles = [];
     this.elapsed = 0;
     this.finished = false;
-    this.result = null;
     this.notable = [];
     this.sweat = 0;
   }
@@ -275,6 +279,12 @@ export class Runner implements Mode {
         if (ev.action === "jump" && this.elapsed >= this.jumpUntil) this.jumpUntil = this.elapsed + Runner.JUMP_MS;
       } else if (ev.action === "aim") {
         this.aimLane = ev.lane;
+      } else if (this.pickup && this.canIntercept(this.pickup)) {
+        this.intercepted++;
+        this.notable.push("P2 intercepted a pickup");
+        this.cues.push({ at: this.elapsed, lane: this.pickup.lane, x: this.pickup.x, color: "#d1fa62",
+          label: `P2 +${Runner.PICKUP_POINTS}`, pickupIntercept: true });
+        this.pickup = null;
       } else {
         // Lock the warning to the cast lane; subsequent aim moves don't steer it.
         this.obstacles.push({ lane: this.aimLane, x: this.runnerX + 260, warningUntil: this.elapsed + 500, jumpable: this.casts % 3 !== 2 });
@@ -285,6 +295,10 @@ export class Runner implements Mode {
 
   private active(kind: PickupKind): boolean {
     return (this.powers.get(kind) ?? -Infinity) > this.runMs;
+  }
+
+  private canIntercept(pickup: Pickup): boolean {
+    return this.aimLane === pickup.lane && Math.abs(pickup.x - this.runnerX - Runner.AIM_DISTANCE) <= 80;
   }
 
   private collect(pickup: Pickup): void {
@@ -393,18 +407,15 @@ export class Runner implements Mode {
 
     if (this.elapsed >= this.durationMs) {
       this.finished = true;
-      const runScore = this.runScore();
-      this.result = {
-        winner: this.solo ? (this.runnerX > 0 ? "p1" : "draw") : runScore > this.saboteurHits * 30 ? "p1" : "p2",
-        scores: { p1: runScore, p2: this.solo ? 0 : this.saboteurHits },
-        notable: this.notable.slice(-6),
-        sweat: Math.round(this.sweat),
-      };
     }
   }
 
   private runScore(): number {
-    return Math.max(0, Math.round(this.scoreDistance / 10 + this.items * 50 + this.bonus - (this.solo ? this.saboteurHits * 45 : 0)));
+    return Math.max(0, Math.round(this.scoreDistance / 10 + this.items * Runner.PICKUP_POINTS + this.bonus - (this.solo ? this.saboteurHits * 45 : 0)));
+  }
+
+  private saboteurScore(): number {
+    return this.intercepted * Runner.PICKUP_POINTS + this.saboteurHits * Runner.HIT_POINTS;
   }
 
   private cooldown(): number {
@@ -430,12 +441,13 @@ export class Runner implements Mode {
       ctx.strokeStyle = "#d1fa62";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(x, h * .33, 12, 0, Math.PI * 2);
-      ctx.moveTo(x - 18, h * .33);
-      ctx.lineTo(x + 18, h * .33);
-      ctx.moveTo(x, h * .33 - 18);
-      ctx.lineTo(x, h * .33 + 18);
+      ctx.arc(x, h * Runner.AIM_Y, 12, 0, Math.PI * 2);
+      ctx.moveTo(x - 18, h * Runner.AIM_Y);
+      ctx.lineTo(x + 18, h * Runner.AIM_Y);
+      ctx.moveTo(x, h * Runner.AIM_Y - 18);
+      ctx.lineTo(x, h * Runner.AIM_Y + 18);
       ctx.stroke();
+      Runner.label(ctx, "P2 AIM", x, h * Runner.AIM_Y - 24, "#d1fa62");
     }
 
     if (this.pickup) {
@@ -452,7 +464,8 @@ export class Runner implements Mode {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(image, x - 16, y - 16, 32, 32);
       }
-      Runner.label(ctx, PICKUPS[this.pickup.kind].label, x, y + 35, "#d1fa62");
+      const ready = this.tracked.p2 && this.canIntercept(this.pickup) && this.cooldown() === 0;
+      Runner.label(ctx, ready ? "P2 · PUNCH TO GRAB" : PICKUPS[this.pickup.kind].label, x, y + 35, "#d1fa62");
     }
     for (const o of this.obstacles) {
       const x = laneX(o.lane);
@@ -501,7 +514,7 @@ export class Runner implements Mode {
     }
     for (const cue of this.cues) {
       const x = laneX(cue.lane);
-      const y = cue.label ? baseline : worldY(cue.x);
+      const y = cue.pickupIntercept ? h * Runner.AIM_Y : cue.label ? baseline : worldY(cue.x);
       const age = this.elapsed - cue.at;
       if (age < 350) {
         const k = age / 350;
@@ -535,7 +548,7 @@ export class Runner implements Mode {
     if (!this.solo) ctx.fillText(this.tracked.p2 ? "P2 · AIM / PUNCH TO FIRE" : "P2 · STEP INTO FRAME", w * .75, 44, w * .48);
     ctx.fillStyle = "#f4f4f0";
     ctx.fillText(`${this.runScore()} SCORE · ${this.items} PICKUPS${this.solo ? ` · ${this.saboteurHits} HITS` : ""}`, p1X, 62, w * .48);
-    if (!this.solo) ctx.fillText(`${this.casts} CASTS · ${this.saboteurHits} HITS · ${this.cooldown() ? "RECHARGING" : "READY"}`, w * .75, 62, w * .49);
+    if (!this.solo) ctx.fillText(`${this.saboteurScore()} SCORE · ${this.intercepted} PICKUPS · ${this.saboteurHits} HITS`, w * .75, 62, w * .49);
     const active = (Object.keys(PICKUPS) as PickupKind[]).filter((kind) => this.active(kind)).map((kind) => PICKUPS[kind].label);
     if (active.length) Runner.label(ctx, active.join("  ·  "), w / 2, h - 28, "#d1fa62");
     ctx.restore();
@@ -556,19 +569,21 @@ export class Runner implements Mode {
   }
 
   getResult(): ModeResult {
-    return (
-      this.result ?? {
-        winner: "draw",
-        scores: { p1: 0, p2: 0 },
-        notable: [],
-        sweat: Math.round(this.sweat),
-      }
-    );
+    const p1 = this.runScore();
+    const p2 = this.solo ? 0 : this.saboteurScore();
+    return {
+      winner: this.solo ? (this.runnerX > 0 ? "p1" : "draw") : p1 === p2 ? "draw" : p1 > p2 ? "p1" : "p2",
+      scores: { p1, p2 },
+      notable: this.notable.slice(-6),
+      sweat: Math.round(this.sweat),
+    };
   }
 
   getHud(): Record<string, string | number> {
     const course = { stage: this.stage, distance: Math.round(this.runnerX / 10), items: this.items, hits: this.saboteurHits };
-    return this.solo ? course : { ...course, casts: this.casts };
+    return this.solo ? { ...course, p1: this.runScore() } : {
+      ...course, p1: this.runScore(), p2: this.saboteurScore(), casts: this.casts, p2items: this.intercepted,
+    };
   }
 
   destroy(): void {}

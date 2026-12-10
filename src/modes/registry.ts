@@ -1,6 +1,5 @@
 import { FistFight } from "./FistFight";
 import { Freeze } from "./Freeze";
-import { Keys } from "./Keys";
 import { JustDance } from "./JustDance";
 import { Mode, ModeId } from "./Mode";
 import { Platformer } from "./Platformer";
@@ -22,7 +21,6 @@ export class ModeRegistry {
       new Runner(),
       new Freeze(),
       new Pose(),
-      new Keys(),
     ];
   }
 
@@ -46,8 +44,6 @@ export class ModeRegistry {
         return new Freeze();
       case "pose":
         return new Pose();
-      case "keys":
-        return new Keys();
       default:
         return new FistFight();
     }

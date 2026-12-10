@@ -318,13 +318,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .results-profile__empty { color: var(--brand-muted); font-size: .55rem; }
 
 .screen:is(.screen--calibration, .screen--play) {
-  --camera-aspect: 8 / 9;
+  --camera-aspect: 4 / 5;
   --stage-gap: 8px;
+  --paired-camera-width: clamp(150px, min(23.5vw, calc((100svh - var(--scoreboard-h) - 230px) * 4 / 5)), 320px);
+  --solo-camera-width: clamp(180px, min(30vw, calc((100svh - var(--scoreboard-h) - 196px) * 4 / 5)), 400px);
   min-height: calc(100svh - var(--scoreboard-h));
   gap: var(--stage-gap);
   padding: var(--stage-gap);
 }
-.screen.screen--solo, .play-arena--solo { --camera-aspect: 16 / 9; }
 .play-layout { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .play-layout > .hud { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; }
 .play-layout > .hud > .move-gallery { grid-column: 1 / -1; }
@@ -349,7 +350,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 }
 @media (min-width: 760px) {
   .play-arena {
-    --camera-rail: clamp(136px, calc((100svh - var(--scoreboard-h) - 120px) * 4 / 9), 24%);
+    --camera-rail: clamp(136px, calc((100svh - var(--scoreboard-h) - 120px) * 2 / 5), 24%);
     min-height: calc(100svh - var(--scoreboard-h) - 16px);
     grid-template-columns: minmax(0, 1fr) minmax(0, var(--camera-rail));
     grid-template-rows: auto repeat(2, minmax(min-content, 1fr)) auto;
@@ -357,17 +358,17 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
     align-items: center;
   }
   .play-arena--solo {
-    --camera-rail: clamp(148px, 22vw, 320px);
+    --camera-rail: var(--solo-camera-width);
     grid-template-rows: auto minmax(min-content, 1fr) auto;
     grid-template-areas: "score score" "guide p1" "error error";
   }
   .play-arena .play-panel--p1 { align-self: end; }
   .play-arena--solo .play-panel--p1 { align-self: center; }
 }
-@media (min-width: 760px) and (max-height: 500px) {
+/* Use width for the feeds when stacking would force each one into half the available height. */
+@media (min-width: 760px) and (max-height: 720px) {
   .play-arena:not(.play-arena--solo) {
-    --camera-column: clamp(116px, calc((100svh - var(--scoreboard-h) - 140px) * 8 / 9), 16%);
-    grid-template-columns: minmax(0, var(--camera-column)) minmax(0, 1fr) minmax(0, var(--camera-column));
+    grid-template-columns: var(--paired-camera-width) minmax(0, 1fr) var(--paired-camera-width);
     grid-template-rows: auto minmax(min-content, 1fr) auto;
     grid-template-areas: "score score score" "p1 guide p2" "error error error";
   }
@@ -405,6 +406,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .play-score__cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .score-card {
   --score-accent: var(--p1);
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
@@ -419,9 +421,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .score-card__label { color: var(--score-accent); font: 700 .73rem/1.25 var(--font-body); text-transform: uppercase; overflow-wrap: anywhere; }
 .score-card strong {
   color: var(--score-accent);
-  font: 400 clamp(1rem, 3.3vw, 2rem)/1.05 var(--font-display);
+  font: 400 min(clamp(1rem, 3.3vw, 2rem), calc(75cqi / var(--score-length, 1)))/1.05 var(--font-display);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .score-card small { grid-column: 2; justify-self: end; font: 700 .69rem/1.15 var(--font-body); text-transform: uppercase; }
 .score-card small:empty { display: none; }
@@ -482,7 +484,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .results-board__header p { margin: 2px 0 0; }
 .results-board__header > span { padding: 4px 8px; background: var(--brand-lime); color: var(--brand-black); font-size: .82rem; font-weight: 700; }
 .results-board .score-card { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 6px; padding: clamp(8px, 2vw, 16px); }
-.results-board .score-card strong { font-size: clamp(1.5rem, 5vw, 3.5rem); }
+.results-board .score-card strong { font-size: min(clamp(1.5rem, 5vw, 3.5rem), calc(100cqi / var(--score-length, 1))); }
 .results-board .score-card small { grid-column: 1; justify-self: start; }
 .results-board .results-profile { min-width: 0; overflow-wrap: anywhere; color: var(--score-accent); }
 .results-board .results-profile img { object-fit: cover; flex: none; }
@@ -516,17 +518,17 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .cal-header { grid-template-columns: minmax(0, 1fr) fit-content(42%); }
   .cal-controls { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; }
   .cal-content {
-    --camera-rail: clamp(132px, calc((100svh - var(--scoreboard-h) - 240px) * 4 / 9), 24%);
+    --camera-rail: clamp(132px, calc((100svh - var(--scoreboard-h) - 240px) * 2 / 5), 24%);
     grid-template-columns: minmax(0, 1fr) minmax(0, var(--camera-rail));
   }
-  .screen--solo .cal-content { --camera-rail: clamp(148px, 22vw, 320px); }
+  .screen--solo .cal-content { --camera-rail: var(--solo-camera-width); }
   #cal-guide-canvas { width: min(100%, max(520px, calc((100svh - var(--scoreboard-h) - 150px) * 20 / 9))); }
   .cal-pickups { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .screen--calibration:not(.screen--solo) .cal-stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: "p1" "p2"; }
 }
-@media (min-width: 760px) and (max-height: 500px) {
+@media (min-width: 760px) and (max-height: 720px) {
   .screen--calibration:not(.screen--solo) .cal-content {
-    --camera-rail: clamp(232px, calc((100svh - var(--scoreboard-h) - 165px) * 16 / 9), 34%);
+    --camera-rail: calc(2 * var(--paired-camera-width) + var(--stage-gap));
   }
   .screen--calibration:not(.screen--solo) .cal-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "p1 p2"; }
 }

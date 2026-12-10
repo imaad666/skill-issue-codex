@@ -36,7 +36,7 @@ export class ResultsScreen {
             </header>
             <div class="play-score__cards">
               ${ResultsScreen.profileSummary("p1", state, units)}
-              ${state.solo ? "" : ResultsScreen.profileSummary("p2", state, state.modeId === "runner" ? "hits" : units)}
+              ${state.solo ? "" : ResultsScreen.profileSummary("p2", state, units)}
             </div>
             <footer class="results-board__footer">Sweat score <strong>${r?.sweat ?? 0}</strong></footer>
           </section>
@@ -69,12 +69,13 @@ export class ResultsScreen {
 
   private static profileSummary(player: "p1" | "p2", state: AppState, unit: string): string {
     const profile = state.profiles[player];
+    const score = String(state.lastResult?.scores[player] ?? 0);
     const avatar = profile.selfie
       ? `<img src="${ResultsScreen.escapeHtml(profile.selfie)}" alt="" />`
       : `<span class="results-profile__empty">${player.toUpperCase()}</span>`;
     return `<div class="score-card score-card--${player === "p1" ? 1 : 2}">
       <div class="results-profile">${avatar}<span>${ResultsScreen.escapeHtml(profile.name || player.toUpperCase())}</span></div>
-      <strong>${state.lastResult?.scores[player] ?? 0}</strong><small>${unit}</small></div>`;
+      <strong style="--score-length:${score.length}">${ResultsScreen.escapeHtml(score)}</strong><small>${unit}</small></div>`;
   }
 
   private static escapeHtml(value: string): string {

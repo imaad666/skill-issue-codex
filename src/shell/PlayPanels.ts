@@ -21,6 +21,8 @@ const BONES: Array<[number, number]> = [
 
 /** Paints one player's webcam half + skeleton into a panel canvas. */
 export class PlayPanels {
+  private static readonly focus = new WeakMap<HTMLCanvasElement, number>();
+
   static fit(canvas: HTMLCanvasElement): void {
     const rect = canvas.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width * devicePixelRatio));
@@ -55,8 +57,14 @@ export class PlayPanels {
 
     const vw = video.videoWidth;
     const vh = video.videoHeight;
+    const pose = poses?.players.find((p) => p.player === player);
+    const half = SplitLayout.displayWindow(player, solo);
+    const previous = PlayPanels.focus.get(canvas);
+    const target = visible && pose ? pose.hipX : previous ?? (half.x0 + half.x1) / 2;
+    const focus = previous === undefined ? target : previous + (target - previous) * .18;
+    PlayPanels.focus.set(canvas, focus);
     const { source, x, y, width: viewW, height: viewH, mapX, mapY } =
-      SplitLayout.project(player, vw, vh, w, h, solo);
+      SplitLayout.project(player, vw, vh, w, h, solo, h > w ? focus : undefined);
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, viewW, viewH);
@@ -69,7 +77,6 @@ export class PlayPanels {
       ctx.restore();
     }
 
-    const pose = poses?.players.find((p) => p.player === player);
     if (pose) PlayPanels.drawSkeleton(ctx, pose.landmarks, mapX, mapY, color, modeId);
     ctx.restore();
 

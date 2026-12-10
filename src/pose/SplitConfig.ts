@@ -27,14 +27,19 @@ export class SplitLayout {
     return SplitLayout.cameraWindow(player, { type: "hard", marginPct: 0 });
   }
 
-  /** During setup, require joints to be both visible in the preview and inside the detector input. */
+  /** During setup, require joints to be inside both the assigned half and the detector input. */
   static framingWindow(player: PlayerId, crop: CropWindow, solo: boolean): CropWindow {
     const view = SplitLayout.displayWindow(player, solo);
     return { x0: Math.max(crop.x0, view.x0), x1: Math.min(crop.x1, view.x1) };
   }
 
-  static project(player: PlayerId, vw: number, vh: number, w: number, h: number, solo = false) {
-    const half = SplitLayout.displayWindow(player, solo);
+  static project(player: PlayerId, vw: number, vh: number, w: number, h: number, solo = false, portraitFocus?: number) {
+    let half = SplitLayout.displayWindow(player, solo);
+    if (portraitFocus !== undefined && vw > 0 && vh > 0 && w > 0 && h > 0) {
+      const span = Math.min(half.x1 - half.x0, w * vh / (h * vw));
+      const x0 = Math.max(half.x0, Math.min(half.x1 - span, portraitFocus - span / 2));
+      half = { x0, x1: x0 + span };
+    }
     const source = { x: half.x0 * vw, width: (half.x1 - half.x0) * vw };
     const scale = vw && vh ? Math.min(w / source.width, h / vh) : 0;
     const width = scale ? source.width * scale : w;

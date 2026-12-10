@@ -21,10 +21,9 @@ const HOW_TO: Record<ModeId, string> = {
   rhythm: "Cross forearms to block · Drive a fist up for uppercut · Sweep across for hook",
   saber: "Sweep your hand or use a phone marker in-game · Cross arms to guard",
   platformer: "Run · Jump · Crouch",
-  runner: "Lean to steer · Jump hazards",
+  runner: "P1: lean to steer and jump hazards · P2: lean to aim, punch to grab pickups or place hazards",
   freeze: "Move to calibrate, then hold still",
   pose: "Copy and hold the ghost pose",
-  keys: "Match each gesture to its key",
 };
 
 export class CalibrationScreen {

@@ -66,7 +66,18 @@ test("enlarged panels show both edges and the entire height of each mirrored hal
   }
 });
 
-test("calibration framing follows the visible feed without accepting joints outside the detector input", () => {
+test("tracked portrait views preserve the vertical frame and share the exact video/landmark crop", () => {
+  const p = SplitLayout.project("p1", 1920, 1080, 240, 300, true, .7);
+  assert.ok(Math.abs(p.width - 240) < 1e-9);
+  assert.ok(Math.abs(p.height - 300) < 1e-9);
+  assert.ok(Math.abs(p.mapX(.7) - 120) < 1e-9);
+  assert.ok(Math.abs(p.mapY(1) - 300) < 1e-9);
+  const p2 = SplitLayout.project("p2", 1920, 1080, 240, 300, false, .49);
+  assert.ok(Math.abs(p2.source.x + p2.source.width - 960) < 1e-9);
+  assert.ok(Math.abs(p2.mapX(.5)) < 1e-9);
+});
+
+test("calibration framing respects player assignment without accepting joints outside the detector input", () => {
   const soft = SplitLayout.cameraWindow("p1", { type: "soft", marginPct: .08 });
   assert.deepEqual(SplitLayout.framingWindow("p1", soft, false), { x0: .5, x1: 1 });
   const hard = SplitLayout.cameraWindow("p2", { type: "hard", marginPct: .08 });

@@ -12,8 +12,7 @@ export type ModeId =
   | "platformer"
   | "runner"
   | "freeze"
-  | "pose"
-  | "keys";
+  | "pose";
 
 export interface ModeResult {
   winner: PlayerId | "draw" | "coop";

@@ -51,7 +51,6 @@ export class TrackingProfile {
     runner: { label: "FULL BODY", joints: FULL_BODY },
     freeze: { label: "FULL BODY", joints: FULL_BODY },
     pose: { label: "FULL BODY", joints: FULL_BODY },
-    keys: { label: "FULL BODY", joints: FULL_BODY },
   };
 
   static forMode(modeId: ModeId): ModeTrackingProfile {

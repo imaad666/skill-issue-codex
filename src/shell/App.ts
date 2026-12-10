@@ -105,7 +105,8 @@ export class App {
   }
 
   private navigate(screen: AppState["screen"], video?: HTMLVideoElement): void {
-    this.teardownPlay();
+    if (this.state.screen === "results" && screen !== "results") this.commentator.leavePlay();
+    this.teardownPlay(screen === "results");
     this.screenDispose?.();
     this.screenDispose = null;
     this.state.screen = screen;
@@ -441,10 +442,10 @@ export class App {
     setTimeout(showResults, 700);
   }
 
-  private teardownPlay(): void {
+  private teardownPlay(keepResult: boolean): void {
     if (this.playMounted) {
       this.pose.stopCamera();
-      this.commentator.leavePlay();
+      this.commentator.leavePlay(keepResult);
     }
     this.playMounted = false;
     cancelAnimationFrame(this.raf);

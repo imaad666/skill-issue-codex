@@ -109,6 +109,8 @@ export class PlayScreen {
       const card = root.children[i]!;
       const player = label === "P1" ? names.p1 : label === "P2" ? names.p2 : null;
       const display = player?.name ? `${label} / ${player.name}` : label;
+      const score = card.children[1] as HTMLElement;
+      if (score.textContent !== value) score.style.setProperty("--score-length", String(Math.max(1, value.length)));
       [display, value, unit].forEach((text, k) => {
         if (card.children[k]!.textContent !== text) card.children[k]!.textContent = text;
       });

@@ -10,7 +10,6 @@ import platformerGlyph from "../../assets/modes/platformer.svg?raw";
 import runnerGlyph from "../../assets/modes/runner.svg?raw";
 import freezeGlyph from "../../assets/modes/freeze.svg?raw";
 import poseGlyph from "../../assets/modes/pose.svg?raw";
-import keysGlyph from "../../assets/modes/keys.svg?raw";
 
 const MOVES: Partial<Record<ModeId, string>> = {
   boxing: "PUNCH / BLOCK / DODGE",
@@ -22,7 +21,6 @@ const MOVES: Partial<Record<ModeId, string>> = {
   runner: "RUN / DODGE / SABOTAGE",
   freeze: "HOLD / HIDE / OUTLAST",
   pose: "POSE / HOLD / SCORE",
-  keys: "GESTURE / MAP / PLAY",
 };
 
 const PLAYERS: Partial<Record<ModeId, string>> = {
@@ -35,7 +33,6 @@ const PLAYERS: Partial<Record<ModeId, string>> = {
   runner: "2 PLAYERS · ASYMMETRIC",
   freeze: "2 PLAYERS · VERSUS",
   pose: "2 PLAYERS · SHOWDOWN",
-  keys: "2 PLAYERS · ARCADE",
 };
 
 export class ModeSelectScreen {
@@ -55,7 +52,6 @@ export class ModeSelectScreen {
       runner: runnerGlyph,
       freeze: freezeGlyph,
       pose: poseGlyph,
-      keys: keysGlyph,
     };
     const tile = (mode: (typeof modes)[number], index: number): string => {
       const tracking = TrackingProfile.forMode(mode.id).label;
