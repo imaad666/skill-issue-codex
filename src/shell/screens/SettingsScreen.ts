@@ -11,7 +11,7 @@ export class SettingsScreen {
     const s = state.settings;
     const debugOk = DebugGate.enabled();
     root.innerHTML = `
-      <section class="screen">
+      <section class="screen screen--summary">
         <h2 class="panel__title">SETTINGS</h2>
         <div class="panel grid-2">
           ${debugOk ? `<div class="field">

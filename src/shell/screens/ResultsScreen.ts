@@ -24,7 +24,7 @@ export class ResultsScreen {
           ? "DRAW"
           : "—";
     root.innerHTML = `
-      <section class="screen">
+      <section class="screen screen--summary">
         <h2 class="panel__title">RESULTS</h2>
         <div class="grid-2">
           <div class="panel" style="position:relative">
