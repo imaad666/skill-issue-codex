@@ -211,6 +211,7 @@ export class App {
       rules,
       localSplit: !solo,
       solo,
+      danceRoutine: this.state.danceRoutine,
       cameraAspect: video.videoHeight ? video.videoWidth / video.videoHeight : undefined,
     });
     this.mode.applyRules(rules);

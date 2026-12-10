@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { RuleCardFactory } from "../patch/RuleCard";
 import type { PlayerFeatures } from "../pose/Features";
 import type { PlayerId, Vec2 } from "../pose/types";
@@ -8,6 +9,7 @@ import { Pose, MEASURED_MAX } from "./Pose";
 import { RhythmEngine } from "./Rhythm";
 import { Spells } from "./Spells";
 import { ModeRegistry } from "./registry";
+import { DanceGuide, type DanceRoutine } from "./DanceGuide";
 
 class PracticeSamples {
   static readonly ctx = { width: 800, height: 360, rules: RuleCardFactory.defaults(), localSplit: false, solo: true };
@@ -50,20 +52,40 @@ class PracticeSamples {
   }
 }
 
-test("Mirror practice scores a lone hold; duo still requires both players", () => {
-  const solo = new MirrorMatch();
-  const duo = new MirrorMatch();
-  solo.setup(PracticeSamples.ctx);
-  duo.setup({ ...PracticeSamples.ctx, solo: false });
+const loadDance = async (index: number): Promise<DanceRoutine> => {
+  const root = new URL("../../public/guides/mirror/", import.meta.url);
+  type Metadata = Pick<DanceRoutine, "start" | "end"> &
+    { tracks: { file: string; calibration: DanceRoutine["tracks"][number]["calibration"] }[] };
+  const meta = (JSON.parse(await readFile(new URL("routines.json", root), "utf8")) as Metadata[])[index]!;
+  const tracks = await Promise.all(meta.tracks.map(async ({ file, calibration }) => {
+    const bytes = await readFile(new URL(file, root));
+    return { calibration, frames: new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) };
+  }));
+  return { ...meta, tracks, model: null };
+};
+
+test("Dance playback scores the actual recorded frame and needs no P2 in solo", async () => {
+  const routine = await loadDance(1);
+  const track = routine.tracks[0]!;
+  const time = 1000;
+  const sample = DanceGuide.sample(track, time)!;
   const p1 = PracticeSamples.features("p1");
-  const p2 = PracticeSamples.features("p2");
-  solo.update(240, [p1, p2]);
-  duo.update(240, [p1]);
-  assert.deepEqual(solo.getResult().scores, { p1: 115, p2: 0 });
-  assert.equal(solo.getResult().sweat, 0);
-  assert.deepEqual(duo.getResult().scores, { p1: 0, p2: 0 });
-  duo.update(240, [p1, p2]);
-  assert.deepEqual(duo.getResult().scores, { p1: 115, p2: 115 });
+  const direction = (a: typeof sample[number], b: typeof sample[number]) => {
+    const x = (b.x - a.x) * track.calibration.inputWidth / track.calibration.inputHeight, y = b.y - a.y;
+    return { x: x / Math.hypot(x, y), y: y / Math.hypot(x, y) };
+  };
+  p1.limbDirections = [
+    ...DanceGuide.PARTS.slice(0, 8).map(([a, b]) => direction(sample[a]!, sample[b]!)),
+    direction(DanceGuide.mid(sample, 11, 12), DanceGuide.mid(sample, 23, 24)), direction(sample[11]!, sample[12]!),
+  ];
+  for (const practice of [true, false]) {
+    const mode = new MirrorMatch(() => Promise.resolve(routine));
+    mode.setup({ ...PracticeSamples.ctx, solo: practice });
+    await mode.selectRoutine(1);
+    mode.update(time, [p1]);
+    assert.equal(mode.getResult().scores.p1 > 0, practice);
+    assert.equal(mode.getResult().scores.p2, 0);
+  }
 });
 
 test("Pose practice measures P1 only and finishes after all poses", () => {
@@ -126,11 +148,12 @@ test("Spell practice projects both hand positions across a single full-frame vie
   assert(Math.abs(Math.abs(wands[0]!.x - wands[1]!.x) - 0.9 * (360 - 176) * 16 / 9) < 0.01);
 });
 
-test("all eleven practice modes finish from P1 tracking alone, without any P2 samples", () => {
-  const modes = ModeRegistry.list();
+test("all eleven practice modes finish from P1 tracking alone, without any P2 samples", async () => {
+  const modes = ModeRegistry.list().map((mode) => mode.id === "mirror" ? new MirrorMatch(loadDance) : mode);
   assert.equal(modes.length, 11);
   for (const mode of modes) {
     mode.setup(PracticeSamples.ctx);
+    if (mode instanceof MirrorMatch) await mode.selectRoutine(1);
     for (let elapsed = 0; elapsed < 150_000 && !mode.isFinished(); elapsed += 50) {
       const sample = PracticeSamples.features("p1");
       // Move for freeze's baseline, then hold during its measured phase.

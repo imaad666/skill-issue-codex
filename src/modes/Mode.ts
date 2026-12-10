@@ -29,6 +29,7 @@ export interface ModeContext {
   rules: RuleCard;
   localSplit: boolean;
   solo?: boolean;
+  danceRoutine?: number;
   cameraAspect?: number;
 }
 

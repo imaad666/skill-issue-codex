@@ -16,7 +16,7 @@ import keysGlyph from "../../assets/modes/keys.svg?raw";
 const MOVES: Partial<Record<ModeId, string>> = {
   boxing: "PUNCH / BLOCK / DODGE",
   reps: "SQUAT / JUMP / REPEAT",
-  mirror: "MIRROR / HOLD / SYNC",
+  mirror: "3D COACH / DANCE",
   rhythm: "PUNCH / BEAT / COMBO",
   saber: "SWING / BLOCK / PAIR",
   platformer: "LEAN / JUMP / LAND",

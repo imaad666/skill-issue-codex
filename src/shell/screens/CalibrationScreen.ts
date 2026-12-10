@@ -2,6 +2,7 @@ import { PLAYER_COLORS } from "../../brand";
 import { ModeId } from "../../modes/Mode";
 import { Freeze } from "../../modes/Freeze";
 import { Runner } from "../../modes/Runner";
+import { MirrorMatch } from "../../modes/MirrorMatch";
 import { ModeRegistry } from "../../modes/registry";
 import { DebugGate } from "../../pose/DebugGate";
 import { PoseEngine } from "../../pose/PoseEngine";
@@ -13,7 +14,7 @@ import { PlayPanels } from "../PlayPanels";
 const HOW_TO: Record<ModeId, string> = {
   boxing: "Punch · Cross guard · Dodge",
   reps: "Follow the demo through a full rep",
-  mirror: "Match the ghost and hold",
+  mirror: "Follow the dancer in real time",
   rhythm: "Match the move at the hit line",
   saber: "Swing · Cross guard",
   platformer: "Run · Jump · Crouch",
@@ -34,7 +35,7 @@ export class CalibrationScreen {
     const mode = ModeRegistry.create(state.modeId ?? "boxing");
     const solo = state.solo;
     const previewRules = solo ? RuleCardFactory.defaults() : state.rules;
-    mode.setup({ width: 800, height: 360, rules: previewRules, localSplit: !solo, solo });
+    mode.setup({ width: 800, height: 360, rules: previewRules, localSplit: !solo, solo, danceRoutine: state.danceRoutine });
     mode.applyRules(previewRules);
     pose.setSplit(mode.split);
     pose.setSolo(solo);
@@ -62,6 +63,14 @@ export class CalibrationScreen {
             <div id="countdown" class="cal-countdown" role="status" aria-live="assertive" hidden></div>
           </div>
           <section class="cal-guide" aria-label="How to play">
+            ${mode instanceof MirrorMatch ? `<div class="cal-actions">
+              <label for="dance-routine">Routine</label>
+              <select id="dance-routine">
+                ${["Routine 1 · 30s", "Routine 2 · 54s", "Routine 3 · 2m 14s"].map((name, i) =>
+                  `<option value="${i}"${i === state.danceRoutine ? " selected" : ""}>${name}</option>`).join("")}
+              </select>
+              <button class="btn" type="button" id="dance-retry" hidden>Retry guide</button>
+            </div>` : ""}
             ${mode instanceof Runner ? Runner.guideMarkup() : mode instanceof Freeze ? Freeze.guideMarkup() :
             `<figure><canvas id="cal-guide-canvas" width="800" height="360" aria-label="${mode.name} move guide"></canvas><figcaption>${HOW_TO[mode.id]}</figcaption></figure>`}
           </section>
@@ -74,8 +83,11 @@ export class CalibrationScreen {
     const camera = root.querySelector('[data-act="camera"]') as HTMLButtonElement;
     const countdownEl = root.querySelector("#countdown") as HTMLElement;
     const preview = root.querySelector<HTMLCanvasElement>("#cal-guide-canvas")?.getContext("2d");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let previewStarted = performance.now();
     const paintPreview = () => {
       if (!preview) return;
+      if (mode instanceof MirrorMatch) mode.previewAt(reducedMotion.matches ? 1200 : performance.now() - previewStarted);
       preview.save();
       preview.clearRect(0, 0, preview.canvas.width, preview.canvas.height);
       mode.draw(preview);
@@ -99,6 +111,18 @@ export class CalibrationScreen {
     let handedOff = false;
     let requesting = false;
     let cameraOn = false;
+    const routineSelect = root.querySelector<HTMLSelectElement>("#dance-routine");
+    const guideRetry = root.querySelector<HTMLButtonElement>("#dance-retry");
+    const resetRoutine = () => {
+      if (!(mode instanceof MirrorMatch) || !routineSelect) return;
+      state.danceRoutine = Number(routineSelect.value);
+      previewStarted = performance.now();
+      deadline = 0;
+      thumb.reset();
+      mode.selectRoutine(state.danceRoutine);
+    };
+    routineSelect?.addEventListener("change", resetRoutine);
+    guideRetry?.addEventListener("click", resetRoutine);
     const proceed = () => {
       handedOff = true;
       handlers.ready(video);
@@ -129,7 +153,9 @@ export class CalibrationScreen {
       }
       const sample = snap.poses?.timestampMs ?? -1;
       const live = cameraOn && sample >= 0 && Math.abs(t - sample) < 300;
-      const allVisible = live && players.every(({ id }) => snap.visible[id]);
+      const guideReady = !(mode instanceof MirrorMatch) || mode.guideState === "ready";
+      if (mode instanceof MirrorMatch && guideRetry) guideRetry.hidden = mode.guideState !== "error";
+      const allVisible = live && guideReady && players.every(({ id }) => snap.visible[id]);
       if (!allVisible && deadline) {
         deadline = 0;
         thumb.reset();
@@ -165,6 +191,7 @@ export class CalibrationScreen {
     root.querySelector('[data-act="back"]')?.addEventListener("click", handlers.back);
     root.querySelector('[data-act="debug"]')?.addEventListener("click", () => {
       if (solo || !DebugGate.enabled()) return;
+      if (mode instanceof MirrorMatch && mode.guideState !== "ready") return;
       pose.useSynthetic();
       proceed();
     });

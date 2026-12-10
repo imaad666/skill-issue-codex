@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  A body-powered arcade with 11 webcam games, solo practice, and patch notes that change the next round.
+  note from Imaad - "a powerpacked catalogue to keep you moving, grooving, fuming and working on fine tuning that body of yours. I just hope you have a buddy to play with, because that's the only requirement."
 </p>
 
 ## Game roster
@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | **Boxing** | Punch, guard, and dodge in a best-of-three duel. | Upper body — arms and torso |
 | **Reps** | Race through exercises; the loser chooses the next move and takes a handicap. | Full body — arms, torso, and legs |
-| **Mirror** | Copy a ghost pose together; both players must hold it for points. | Full body — arms, torso, and legs |
+| **just DANNCEE** | Follow the 3D dance guide through a recorded routine. | Full body — arms, torso, and legs |
 | **Rhythm** | Strike the prompted move as it reaches the hit line. | Upper body — arms and torso |
 | **Saber** | Swing to strike and cross your arms to guard in a knockout duel. | Upper body — arms and torso |
 | **Platformer** | Run in place, crouch under bars, and jump over blocks. | Legs and torso |
@@ -42,9 +42,9 @@ Choose an exercise and race to complete repetitions. Squats, jumping jacks, high
 
 **Body:** Full body, with movement from arms, torso, and legs.
 
-### Mirror — Mirror Match
+### just DANNCEE
 
-Work together to copy the pose guide. Points count when both players match and hold the pose at the same time.
+Pick a routine during camera setup and follow the 3D dancer. Solo scores your match; duo scores when both players match their guide. Routines keep their original timing and do not bundle music.
 
 **Body:** Full body.
 

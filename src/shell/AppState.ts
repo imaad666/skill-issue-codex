@@ -30,6 +30,7 @@ export interface AppState {
   screen: ScreenId;
   modeId: ModeId | null;
   solo: boolean;
+  danceRoutine: number;
   profiles: Record<PlayerId, PlayerProfile>;
   settings: SettingsState;
   rules: RuleCard;
@@ -50,6 +51,7 @@ export class AppStateFactory {
       screen: "title",
       modeId: null,
       solo: new URLSearchParams(search).get("solo") === "1",
+      danceRoutine: 1,
       profiles: {
         p1: { name: "", selfie: null },
         p2: { name: "", selfie: null },
