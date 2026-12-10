@@ -4,12 +4,16 @@ import { FramePoses, PlayerId } from "../pose/types";
 import { RuleCard } from "../patch/RuleCard";
 import { Mode, ModeContext, ModeResult } from "./Mode";
 import { CanvasFonts } from "../shell/CanvasFonts";
+import { ArtPose, DuelMotionArt } from "./DuelMotionArt";
 
 interface Fighter {
   hp: number;
   blockingUntil: number;
   dodgeUntil: number;
   lastPunchAt: number;
+  punchShownAt: number;
+  punchSide: PoseEvent["side"];
+  struckAt: number;
   hitsLanded: number;
   punchesThrown: number;
 }
@@ -25,6 +29,100 @@ export class CombatRules {
   static applyDamage(base: number, guarded: boolean): { amount: number; guarded: boolean } {
     const amount = base * (guarded ? CombatRules.GUARD_MULTIPLIER : 1);
     return { amount, guarded };
+  }
+}
+
+class BoxingArt {
+  private static readonly GUARD: ArtPose = {
+    head: [4, -105], neck: [-5, -87], waist: [-9, -48],
+    arms: [[[4, -85], [24, -69], [29, -96]], [[-14, -85], [-7, -69], [12, -94]]],
+    legs: [[[-5, -48], [16, -24], [28, -2]], [[-18, -49], [-27, -26], [-37, -2]]],
+  };
+  private static readonly PUNCH: ArtPose = {
+    head: [19, -104], neck: [10, -86], waist: [-3, -49],
+    arms: [[[21, -85], [51, -89], [79, -94]], [[1, -85], [9, -67], [26, -94]]],
+    legs: [[[-1, -49], [26, -26], [36, -2]], [[-14, -49], [-22, -23], [-37, -2]]],
+  };
+  private static readonly CROSS: ArtPose = {
+    ...BoxingArt.PUNCH,
+    arms: [[[22, -84], [32, -67], [41, -94]], [[4, -85], [36, -90], [76, -95]]],
+  };
+  private static readonly DUCK: ArtPose = {
+    head: [-13, -78], neck: [-22, -64], waist: [-19, -37],
+    arms: [[[-14, -63], [11, -52], [21, -77]], [[-32, -62], [-26, -46], [-10, -72]]],
+    legs: [[[-9, -36], [20, -20], [28, -2]], [[-28, -37], [-35, -22], [-37, -2]]],
+  };
+  private static readonly BRACE: ArtPose = {
+    ...BoxingArt.GUARD,
+    arms: [[[4, -85], [24, -75], [23, -104]], [[-14, -85], [-7, -73], [11, -104]]],
+  };
+  private static readonly TARGET: ArtPose = {
+    ...BoxingArt.GUARD,
+    arms: [[[4, -85], [13, -67], [8, -51]], [[-14, -85], [-24, -61], [-19, -49]]],
+  };
+
+  static draw(ctx: CanvasRenderingContext2D, w: number, h: number, now: number, p1: Fighter, p2: Fighter, solo: boolean): void {
+    const reduced = DuelMotionArt.reduced();
+    const top = 85;
+    const height = Math.max(90, h - top - 15);
+    const arenaWidth = w * 0.50 - 20;
+    DuelMotionArt.stage(ctx, 12, top, arenaWidth, height, "#ff885b");
+    const scale = Math.min(arenaWidth / 305, (height - 42) / 153, 1.44);
+    const floor = top + height - 43;
+    const fighter = (f: Fighter, x: number, flipped: boolean, target = false) => {
+      const hit = (now - f.punchShownAt) / 360;
+      const striking = hit < 1;
+      const p = striking ? reduced ? 1 : Math.sin(Math.PI * Math.min(1, hit) ** 0.58) : 0;
+      const knocked = Math.max(0, 1 - (now - f.struckAt) / 440);
+      const guarding = f.blockingUntil > now;
+      const idle = target ? BoxingArt.TARGET : guarding ? BoxingArt.BRACE : BoxingArt.GUARD;
+      const pose = f.dodgeUntil > now ? BoxingArt.DUCK : DuelMotionArt.mix(idle,
+        f.punchSide === "left" ? BoxingArt.PUNCH : BoxingArt.CROSS, p);
+      ctx.save();
+      ctx.translate(x + (flipped ? 1 : -1) * (reduced ? 0 : knocked * 13), floor);
+      ctx.scale(flipped ? -scale : scale, scale);
+      DuelMotionArt.fighter(ctx, pose, flipped ? "#c8ff91" : "#ff885b", "gloves");
+      if (target) {
+        DuelMotionArt.oval(ctx, [-6, -68], 12, 12, "#172021");
+        DuelMotionArt.oval(ctx, [-6, -68], 8, 8, "#d8ff9e");
+        DuelMotionArt.oval(ctx, [-6, -68], 4, 4, "#172021");
+      }
+      if (knocked > 0) DuelMotionArt.burst(ctx, 29, -91, 29, reduced ? 0.35 : 1 - knocked, "#ffb754");
+      ctx.restore();
+    };
+    fighter(p1, 12 + arenaWidth * 0.26, false);
+    fighter(p2, 12 + arenaWidth * 0.75, true, solo);
+    DuelMotionArt.label(ctx, solo ? "PRACTICE RING" : "LIVE RING", 12 + arenaWidth / 2, top + height - 14);
+
+    const right = 12 + arenaWidth + 10;
+    const tileW = (w - right - 12 - 12) / 3;
+    const labels = ["PUNCH", "GUARD", "DODGE"];
+    const tint = ["#ff885b", "#99d7ff", "#c8ff91"];
+    for (let i = 0; i < 3; i++) {
+      const x = right + i * (tileW + 6);
+      const phase = ((now + i * 490) % 1760) / 1760;
+      const cycle = reduced ? 1 : Math.max(0, Math.sin(phase * Math.PI) ** (i === 0 ? 5 : 2));
+      const pose = DuelMotionArt.mix(BoxingArt.GUARD, [BoxingArt.PUNCH, BoxingArt.BRACE, BoxingArt.DUCK][i], cycle);
+      DuelMotionArt.stage(ctx, x, top, tileW, height, tint[i]);
+      ctx.save();
+      const s = Math.min(tileW / 183, (height - 40) / 144);
+      ctx.translate(x + tileW * 0.42, floor);
+      ctx.scale(s, s);
+      if (i === 2 && cycle > 0.18) {
+        ctx.globalAlpha = 0.22 * cycle;
+        DuelMotionArt.fighter(ctx, BoxingArt.GUARD, tint[i], "gloves");
+        ctx.globalAlpha = 1;
+        DuelMotionArt.line(ctx, tint[i], 3, [-14, -123], [-35, -111], [-36, -94]);
+        DuelMotionArt.polygon(ctx, tint[i], [-43, -103], [-36, -92], [-30, -104]);
+      }
+      DuelMotionArt.fighter(ctx, pose, tint[i], "gloves");
+      if (i === 0 && cycle > 0.72) DuelMotionArt.burst(ctx, 105, -95, 24, reduced ? 0.2 : 1 - cycle, "#ffbf60");
+      if (i === 1 && cycle > 0.56) {
+        DuelMotionArt.line(ctx, "#99d7ff", 3, [27, -115], [47, -105], [47, -88], [38, -77], [27, -73]);
+      }
+      ctx.restore();
+      DuelMotionArt.label(ctx, labels[i], x + tileW / 2, top + height - 14, tint[i]);
+    }
   }
 }
 
@@ -48,6 +146,7 @@ export class FistFight implements Mode {
   private flashUntil = 0;
   private lastFrame = -Infinity;
   private roundTimeMs = 45000;
+  private solo = false;
   private elapsed = 0;
   private notable: string[] = [];
   private sweat = 0;
@@ -55,6 +154,8 @@ export class FistFight implements Mode {
 
   setup(ctx: ModeContext): void {
     this.rules = ctx.rules;
+    this.solo = ctx.solo ?? false;
+    this.roundTimeMs = this.solo ? 25000 : 45000;
     this.p1 = FistFight.fresh();
     this.p2 = FistFight.fresh();
     this.round = 1;
@@ -81,6 +182,9 @@ export class FistFight implements Mode {
       blockingUntil: 0,
       dodgeUntil: 0,
       lastPunchAt: -Infinity,
+      punchShownAt: -Infinity,
+      punchSide: undefined,
+      struckAt: -Infinity,
       hitsLanded: 0,
       punchesThrown: 0,
     };
@@ -116,27 +220,31 @@ export class FistFight implements Mode {
     this.elapsed += dtMs;
 
     const now = performance.now();
-    const ts = poses?.timestampMs ?? events[0]?.timestampMs;
-    if (ts !== undefined && ts > this.lastFrame) {
-      this.lastFrame = ts;
-      this.sweat += features.reduce((s, f) => s + f.energy, 0);
-
-      // Use both players' current defenses before resolving either player's punch.
+    const activeFeatures = this.solo ? features.filter((f) => f.player === "p1") : features;
+    const activeEvents = this.solo ? events.filter((e) => e.player === "p1") : events;
+    const ts = poses?.timestampMs ?? activeEvents[0]?.timestampMs;
+    // Set both defenses before resolving either punch. Live features also carry guard on eventless frames.
+    if (ts === undefined || ts > this.lastFrame) {
       for (const player of ["p1", "p2"] as const) {
-        const f = features.find((feature) => feature.player === player);
+        const f = activeFeatures.find((feature) => feature.player === player);
         const guardArm = this.rules.target === player ? this.rules.blockArm : "either";
         const high = (side: "left" | "right") => this.moveAllowed(player, "block", side) && (f
           ? f.arms[side]?.guarding
-          : events.some((e) => e.player === player && e.type === "block" && e.side === side));
+          : activeEvents.some((e) => e.player === player && e.type === "block" && e.side === side));
         const guarding = guardArm === "either" ? high("left") && high("right") : high(guardArm);
         this.fighter(player).blockingUntil = guarding ? now + 190 : 0;
       }
-      for (const e of events) {
+    }
+    if (ts !== undefined && ts > this.lastFrame) {
+      this.lastFrame = ts;
+      this.sweat += activeFeatures.reduce((s, f) => s + f.energy, 0);
+
+      for (const e of activeEvents) {
         if (e.type === "dodge" && this.moveAllowed(e.player, "dodge")) {
           this.fighter(e.player).dodgeUntil = now + 380;
         }
       }
-      for (const e of events) {
+      for (const e of activeEvents) {
         if (e.type !== "punch") continue;
         const self = this.fighter(e.player);
         if (!this.moveAllowed(e.player, "punch", e.side)) {
@@ -145,6 +253,8 @@ export class FistFight implements Mode {
         }
         if (e.timestampMs - self.lastPunchAt < CombatRules.PUNCH_COOLDOWN_MS) continue;
         self.lastPunchAt = e.timestampMs;
+        self.punchShownAt = now;
+        self.punchSide = e.side;
         self.punchesThrown += 1;
         this.resolvePunch(e.player, e.strength, now);
       }
@@ -168,8 +278,10 @@ export class FistFight implements Mode {
     let { amount: dmg } = CombatRules.applyDamage(base, guarded);
     if (this.rules.target === attacker) dmg *= this.rules.damageMultiplier;
     def.hp = Math.max(0, def.hp - dmg);
+    def.struckAt = now;
     this.fighter(attacker).hitsLanded += 1;
-    this.showFlash(`${defenderId.toUpperCase()} ${guarded ? "BLOCKED" : "HIT"} −${dmg.toFixed(0)}`,
+    const defenderLabel = this.solo ? "TARGET" : defenderId.toUpperCase();
+    this.showFlash(`${defenderLabel} ${guarded ? "BLOCKED" : "HIT"} −${dmg.toFixed(0)}`,
       guarded ? "guard" : "hit", now);
     this.notable.push(`${attacker} cracked ${defenderId}`);
   }
@@ -216,7 +328,7 @@ export class FistFight implements Mode {
     ctx.fillRect(0, 0, w, 78);
     ctx.font = CanvasFonts.title(18);
     ctx.fillStyle = "#f4f4f0";
-    ctx.fillText(`ROUND ${this.round}/3`, 16, 27);
+    ctx.fillText(this.solo ? `PRACTICE ${this.round}/3` : `ROUND ${this.round}/3`, 16, 27);
     const remain = Math.max(0, (this.roundTimeMs - this.elapsed) / 1000);
     ctx.textAlign = "center";
     ctx.font = CanvasFonts.hud(16);
@@ -228,29 +340,20 @@ export class FistFight implements Mode {
     ctx.textAlign = "left";
     const barWidth = (w - 48) / 2;
     FistFight.drawHp(ctx, 16, 46, barWidth, this.p1, "P1", "#ff5a00", now);
-    FistFight.drawHp(ctx, w / 2 + 8, 46, barWidth, this.p2, "P2", "#c8ff00", now);
+    FistFight.drawHp(ctx, w / 2 + 8, 46, barWidth, this.p2, this.solo ? "TARGET" : "P2", "#c8ff00", now);
+    BoxingArt.draw(ctx, w, h, now, this.p1, this.p2, this.solo);
 
     if (now < this.flashUntil) {
-      const y = Math.max(118, h * 0.30);
-      const width = Math.min(w - 32, 380);
+      const y = Math.max(111, h * 0.30);
+      const width = Math.min(w * 0.42, 315);
       ctx.fillStyle = "rgba(15,15,14,0.91)";
-      ctx.fillRect((w - width) / 2, y - 32, width, 48);
+      ctx.fillRect(w * 0.25 - width / 2, y - 19, width, 27);
       ctx.fillStyle = this.flashTone === "hit" ? "#ff6e80" : this.flashTone === "guard" ? "#c8ff00" : "#f4f4f0";
-      ctx.font = CanvasFonts.title(24);
+      ctx.font = CanvasFonts.title(17);
       ctx.textAlign = "center";
-      ctx.fillText(this.flash, w / 2, y, width - 22);
+      ctx.fillText(this.flash, w * 0.25, y, width - 16);
     }
 
-    ctx.fillStyle = "rgba(15,15,14,0.86)";
-    ctx.fillRect(0, h - 51, w, 51);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#f4f4f0";
-    ctx.font = CanvasFonts.hud(13);
-    ctx.fillText("PUNCH: extend + pull back   /   BLOCK: hands up, elbows bent   /   DODGE: lean", w / 2, h - 30, w - 28);
-    ctx.fillStyle = "#ffb020";
-    ctx.font = CanvasFonts.label(11);
-    const arm = this.rules.blockArm === "either" ? "" : ` / ${this.rules.target.toUpperCase()} ${this.rules.blockArm.toUpperCase()} GUARD ONLY`;
-    ctx.fillText(this.legalAnnounce + arm, w / 2, h - 13, w - 28);
     ctx.restore();
   }
 
@@ -296,7 +399,7 @@ export class FistFight implements Mode {
       p2hp: Math.round(this.p2.hp),
       p1wins: this.wins.p1,
       p2wins: this.wins.p2,
-      legal: this.legalAnnounce,
+      legal: this.legalAnnounce + (this.rules.blockArm === "either" ? "" : ` · ${this.rules.blockArm.toUpperCase()} GUARD ONLY`),
       call: performance.now() < this.flashUntil ? this.flash : "",
     };
   }
