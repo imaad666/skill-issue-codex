@@ -35,7 +35,6 @@ export interface Mode {
   readonly name: string;
   readonly blurb: string;
   readonly players: 1 | 2;
-  readonly onlineCapable: boolean;
   readonly split: { type: "hard" | "soft"; marginPct: number };
 
   setup(ctx: ModeContext): void;

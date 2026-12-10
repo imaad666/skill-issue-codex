@@ -57,12 +57,11 @@ export class ModeRegistry {
     }
   }
 
-  static meta(): Array<{ id: ModeId; name: string; blurb: string; onlineCapable: boolean }> {
+  static meta(): Array<{ id: ModeId; name: string; blurb: string }> {
     return ModeRegistry.list().map((m) => ({
       id: m.id,
       name: m.name,
       blurb: m.blurb,
-      onlineCapable: m.onlineCapable,
     }));
   }
 }
