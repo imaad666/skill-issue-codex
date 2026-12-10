@@ -1,4 +1,6 @@
 import { FramePoses, PlayerId, PoseIndex } from "../pose/types";
+import { ModeId } from "../modes/Mode";
+import { TrackingProfile } from "../pose/TrackingProfile";
 import { CanvasFonts } from "./CanvasFonts";
 
 const BONES: Array<[number, number]> = [
@@ -38,6 +40,7 @@ export class PlayPanels {
     barValue: string,
     barFill: number | null,
     color: string,
+    modeId: ModeId,
   ): void {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -52,13 +55,16 @@ export class PlayPanels {
     }
 
     const pose = poses?.players.find((p) => p.player === player);
-    if (pose) PlayPanels.drawSkeleton(ctx, pose.landmarks, player, w, h, color);
+    if (pose) PlayPanels.drawSkeleton(ctx, pose.landmarks, player, w, h, color, modeId);
 
     ctx.fillStyle = color;
     ctx.font = CanvasFonts.title(22 * devicePixelRatio);
     ctx.fillText(label, 12 * devicePixelRatio, 30 * devicePixelRatio);
 
     ctx.fillStyle = "#f4f4f0";
+    ctx.font = CanvasFonts.label(11 * devicePixelRatio);
+    ctx.fillText(`POSE TRACK · ${TrackingProfile.forMode(modeId).label}`, 12 * devicePixelRatio, 49 * devicePixelRatio);
+
     ctx.font = CanvasFonts.hud(14 * devicePixelRatio);
     ctx.fillText(barValue, 12 * devicePixelRatio, h - 28 * devicePixelRatio);
 
@@ -108,6 +114,7 @@ export class PlayPanels {
     w: number,
     h: number,
     color: string,
+    modeId: ModeId,
   ): void {
     const mapX = (x: number): number => {
       // Landmarks are in full-frame space; map this player's half into the panel, then mirror.
@@ -117,24 +124,32 @@ export class PlayPanels {
     };
     const mapY = (y: number): number => y * h;
 
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3 * devicePixelRatio;
+    const trackedJoints = TrackingProfile.forMode(modeId).joints;
+    ctx.save();
     for (const [a, b] of BONES) {
       const la = landmarks[a];
       const lb = landmarks[b];
       if (!la || !lb) continue;
       if ((la.visibility ?? 1) < 0.3 || (lb.visibility ?? 1) < 0.3) continue;
+      const active = trackedJoints.has(a) && trackedJoints.has(b);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = active ? 1 : 0.14;
+      ctx.lineWidth = (active ? 4 : 2) * devicePixelRatio;
       ctx.beginPath();
       ctx.moveTo(mapX(la.x), mapY(la.y));
       ctx.lineTo(mapX(lb.x), mapY(lb.y));
       ctx.stroke();
     }
-    ctx.fillStyle = color;
-    for (const lm of landmarks) {
+    for (let i = 0; i < landmarks.length; i += 1) {
+      const lm = landmarks[i];
       if ((lm.visibility ?? 1) < 0.3) continue;
+      const active = trackedJoints.has(i);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = active ? 1 : 0.16;
       ctx.beginPath();
-      ctx.arc(mapX(lm.x), mapY(lm.y), 4 * devicePixelRatio, 0, Math.PI * 2);
+      ctx.arc(mapX(lm.x), mapY(lm.y), (active ? 5 : 2) * devicePixelRatio, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
   }
 }

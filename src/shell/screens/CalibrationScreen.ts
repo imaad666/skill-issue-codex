@@ -12,6 +12,7 @@ export class CalibrationScreen {
     pose: PoseEngine,
   ): { dispose: () => void } {
     const mode = state.modeId ? ModeRegistry.create(state.modeId) : null;
+    const p2Required = state.profiles.p2.name.trim().length > 0 && state.profiles.p2.selfie !== null;
     if (mode) pose.setSplit(mode.split);
 
     root.innerHTML = `
@@ -24,8 +25,11 @@ export class CalibrationScreen {
             <canvas id="cal-overlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
             <div id="cal-error" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,.85);color:#f66;padding:24px;font:14px monospace"></div>
           </div>
-          <div class="split-hint"><span id="lock-p1">P1 LOCK ▢</span><span id="lock-p2">P2 LOCK ▢</span></div>
-          <p style="color:var(--brand-muted)">Both players: hold a <strong>thumbs up</strong> until the lock fills. Then a countdown starts.</p>
+          <div class="split-hint profile-locks">
+            <span class="profile-lock"><img class="profile-avatar profile-avatar--small" data-avatar="p1" alt="" /><span id="lock-p1"></span></span>
+            <span class="profile-lock"><img class="profile-avatar profile-avatar--small" data-avatar="p2" alt="" /><span id="lock-p2"></span></span>
+          </div>
+          <p style="color:var(--brand-muted)">${p2Required ? 'Both players: hold a <strong>thumbs up</strong> until the lock fills. Then a countdown starts.' : 'Player 1: hold a <strong>thumbs up</strong> to start. Player 2 is optional while testing.'}</p>
           <p class="privacy-note">${BRAND}: video stays on this device.</p>
           <div class="cta-row" style="justify-content:flex-start;margin-top:16px">
             <button class="btn btn--ghost" data-act="back" type="button">Back</button>
@@ -41,6 +45,8 @@ export class CalibrationScreen {
     const errEl = root.querySelector("#cal-error") as HTMLElement;
     const lockP1 = root.querySelector("#lock-p1") as HTMLElement;
     const lockP2 = root.querySelector("#lock-p2") as HTMLElement;
+    const avatarP1 = root.querySelector<HTMLImageElement>('[data-avatar="p1"]');
+    const avatarP2 = root.querySelector<HTMLImageElement>('[data-avatar="p2"]');
     const countdownEl = root.querySelector("#countdown") as HTMLElement;
     const skipBtn = root.querySelector('[data-act="skip"]') as HTMLButtonElement;
 
@@ -49,6 +55,10 @@ export class CalibrationScreen {
     let last = performance.now();
     let starting = false;
     let disposed = false;
+    const p1Name = state.profiles.p1.name || "P1";
+    const p2Name = state.profiles.p2.name || "P2";
+    if (avatarP1 && state.profiles.p1.selfie) avatarP1.src = state.profiles.p1.selfie;
+    if (avatarP2 && state.profiles.p2.selfie) avatarP2.src = state.profiles.p2.selfie;
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("debug") === "1") skipBtn.style.display = "";
@@ -63,8 +73,10 @@ export class CalibrationScreen {
     })();
 
     const paintLocks = (p1: number, p2: number) => {
-      lockP1.textContent = p1 >= 1 ? "P1 LOCK ■" : `P1 LOCK ${"▓".repeat(Math.round(p1 * 4)).padEnd(4, "░")}`;
-      lockP2.textContent = p2 >= 1 ? "P2 LOCK ■" : `P2 LOCK ${"▓".repeat(Math.round(p2 * 4)).padEnd(4, "░")}`;
+      lockP1.textContent = p1 >= 1 ? `${p1Name} LOCK ■` : `${p1Name} LOCK ${"▓".repeat(Math.round(p1 * 4)).padEnd(4, "░")}`;
+      lockP2.textContent = p2Required
+        ? p2 >= 1 ? `${p2Name} LOCK ■` : `${p2Name} LOCK ${"▓".repeat(Math.round(p2 * 4)).padEnd(4, "░")}`
+        : "P2 OPTIONAL";
     };
 
     const drawOverlay = () => {
@@ -88,7 +100,7 @@ export class CalibrationScreen {
         ctx.fillStyle = "#f66";
         ctx.fillText("Can't see you — step into LEFT half", 12 * devicePixelRatio, 28 * devicePixelRatio);
       }
-      if (!snap.visible.p2) {
+      if (p2Required && !snap.visible.p2) {
         ctx.fillStyle = "#f66";
         ctx.fillText("Can't see you — step into RIGHT half", overlay.width / 2 + 12 * devicePixelRatio, 28 * devicePixelRatio);
       }
@@ -121,7 +133,7 @@ export class CalibrationScreen {
       const stateLock = thumb.update(snap.thumbsUp, dt);
       paintLocks(stateLock.p1, stateLock.p2);
       drawOverlay();
-      if (stateLock.bothLocked) startCountdown();
+      if (stateLock.p1 >= 1 && (!p2Required || stateLock.p2 >= 1)) startCountdown();
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);

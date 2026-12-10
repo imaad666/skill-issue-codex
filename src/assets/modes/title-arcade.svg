@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="backdrop" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#17133e"/>
+      <stop offset=".55" stop-color="#28245e"/>
+      <stop offset="1" stop-color="#101713"/>
+    </linearGradient>
+    <linearGradient id="court" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#2f326a"/>
+      <stop offset="1" stop-color="#15243e"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#a6ec65" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#a6ec65" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="pixels" width="16" height="16" patternUnits="userSpaceOnUse">
+      <path fill="#f4df5a" fill-opacity=".3" d="M0 0h4v4H0zm8 8h4v4H8z"/>
+      <path fill="#83f2d1" fill-opacity=".18" d="M12 0h4v4h-4zM0 12h4v4H0z"/>
+    </pattern>
+    <pattern id="floor-grid" width="100" height="48" patternUnits="userSpaceOnUse">
+      <path d="M0 0H100M0 0 50 48M100 0 50 48" fill="none" stroke="#83f2d1" stroke-opacity=".28" stroke-width="2"/>
+    </pattern>
+    <filter id="shine" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <path fill="url(#backdrop)" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#beam)" d="M74 0h290L700 620H420zM1236 0h290l-402 620h-280z"/>
+  <path fill="#22204f" d="M0 106h1600v430H0z"/>
+  <path fill="#35326b" d="m0 170 260-64 100 430H0zm1600 0-260-64-100 430h360z"/>
+  <path fill="none" stroke="#83f2d1" stroke-opacity=".34" stroke-width="5" d="M0 176h1600M0 210h1600M0 244h1600M0 278h1600M0 312h1600"/>
+  <path fill="#f16fa9" d="M108 114h132v12H108zm1260 0h132v12h-132z"/>
+  <path fill="#a6ec65" d="M0 532h1600v18H0z" filter="url(#shine)"/>
+
+  <!-- Side rig and arcade targets frame the title while leaving the center open. -->
+  <g fill="none" stroke="#11152f" stroke-width="22" stroke-linejoin="round">
+    <path d="M92 238v438m16-422h248M348 254v422M112 348h218M112 604h218"/>
+    <path d="M1262 238v438m16-422h248M1510 254v422M1274 348h218M1274 604h218"/>
+  </g>
+  <g fill="none" stroke="#a6ec65" stroke-width="8">
+    <path d="M92 238v438m16-422h248M348 254v422M112 348h218M112 604h218"/>
+    <path d="M1262 238v438m16-422h248M1510 254v422M1274 348h218M1274 604h218"/>
+  </g>
+  <g fill="#f16fa9" stroke="#11152f" stroke-width="10">
+    <path d="M154 286h54v44h-54zm90 0h54v44h-54zM1320 286h54v44h-54zm90 0h54v44h-54z"/>
+    <path d="M148 560h66v28h-66zm102 0h66v28h-66zm1024 0h66v28h-66zm102 0h66v28h-66z"/>
+  </g>
+
+  <!-- Blocky sports sprites: a jumper and a runner. -->
+  <g stroke="#101713" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(300 362)">
+      <circle cx="0" cy="0" r="42" fill="#f4df5a"/>
+      <path fill="#f16fa9" d="M-34 56h68l28 112h-124z"/>
+      <path fill="none" stroke="#f4df5a" stroke-width="31" d="m-26 76-69-76m120 76 64-74M-18 166l-54 95m87-95 54 89"/>
+      <path fill="none" stroke="#83f2d1" stroke-width="25" d="m-72 262-44 8m181-10 39 14"/>
+      <path fill="none" stroke="#f2f2cf" stroke-width="9" d="M-14-2h3m28 0h3"/>
+    </g>
+    <g transform="translate(1310 424) rotate(-12)">
+      <circle cx="0" cy="0" r="40" fill="#83f2d1"/>
+      <path fill="#f4df5a" d="M-37 48h72l-2 92-54 34-50-47z"/>
+      <path fill="none" stroke="#f16fa9" stroke-width="29" d="m-32 66-78 40m124-34 68 40M-38 159l-68 76m121-93 67 50"/>
+      <path fill="none" stroke="#83f2d1" stroke-width="24" d="m-117 238-34 30m239-8 34 19"/>
+      <path fill="none" stroke="#101713" stroke-width="8" d="M-14-3h3m25-1h3"/>
+    </g>
+  </g>
+
+  <path fill="#131a37" d="M0 680h1600v320H0z"/>
+  <path fill="url(#court)" d="M0 692 610 544h380l610 148v308H0z"/>
+  <path fill="url(#floor-grid)" d="M0 692 610 544h380l610 148v308H0z"/>
+  <path fill="none" stroke="#f16fa9" stroke-width="10" d="M0 692 610 544h380l610 148"/>
+  <path fill="none" stroke="#a6ec65" stroke-width="8" d="M800 544v456M610 544 0 1000m990-456 610 456"/>
+  <path fill="url(#pixels)" opacity=".16" d="M0 0h1600v1000H0z"/>
+
+  <!-- Floating score sparks and speed marks. -->
+  <g fill="#f4df5a">
+    <path d="m470 206 12 28 29 12-29 12-12 29-12-29-29-12 29-12zm656 42 9 21 22 9-22 9-9 22-9-22-22-9 22-9zm-440 248 8 19 20 8-20 8-8 20-8-20-20-8 20-8z"/>
+    <path d="M420 316h72v10h-72zm652-98h78v10h-78zM476 584h48v9h-48zm624-40h68v9h-68z"/>
+  </g>
+  <g fill="#83f2d1">
+    <path d="M578 142h16v16h-16zm448 112h20v20h-20zm-340 298h14v14h-14zm568-370h18v18h-18z"/>
+  </g>
+</svg>

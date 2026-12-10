@@ -2,23 +2,26 @@ import { Persona } from "../commentator/lines";
 import { ModeId } from "../modes/Mode";
 import { RuleCard, RuleCardFactory } from "../patch/RuleCard";
 import { DebugGate } from "../pose/DebugGate";
+import { PlayerId } from "../pose/types";
 
 export type ScreenId =
   | "title"
-  | "lobby"
+  | "profiles"
   | "modes"
   | "calibration"
   | "play"
   | "results"
   | "settings";
 
-export type PlayPath = "local" | "online";
+export interface PlayerProfile {
+  name: string;
+  selfie: string | null;
+}
 
 export interface SettingsState {
   debugOverlay: boolean;
   voice: boolean;
   persona: Persona;
-  relayUrl: string;
   patchEndpoint: string;
   livePatch: boolean;
   /** Only honored when `?debug=1`. */
@@ -27,10 +30,8 @@ export interface SettingsState {
 
 export interface AppState {
   screen: ScreenId;
-  path: PlayPath;
   modeId: ModeId | null;
-  roomCode: string;
-  playerName: string;
+  profiles: Record<PlayerId, PlayerProfile>;
   settings: SettingsState;
   rules: RuleCard;
   lastResult: {
@@ -48,15 +49,15 @@ export class AppStateFactory {
   static initial(): AppState {
     return {
       screen: "title",
-      path: "local",
       modeId: null,
-      roomCode: "",
-      playerName: "P1",
+      profiles: {
+        p1: { name: "", selfie: null },
+        p2: { name: "", selfie: null },
+      },
       settings: {
         debugOverlay: DebugGate.enabled(),
         voice: true,
         persona: "english",
-        relayUrl: "ws://localhost:8787",
         patchEndpoint: "http://localhost:8787/patch",
         livePatch: false,
         preferSynthetic: false,

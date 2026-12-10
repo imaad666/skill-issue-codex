@@ -24,7 +24,7 @@ export class SettingsScreen {
             <label><input type="checkbox" id="synth" ${s.preferSynthetic ? "checked" : ""} ${debugOk ? "" : "disabled"}/> Prefer synthetic poses ${debugOk ? "(?debug=1)" : "(needs ?debug=1)"}</label>
           </div>
           <div class="field">
-            <label><input type="checkbox" id="live" ${s.livePatch ? "checked" : ""}/> Live OpenAI patches (via relay)</label>
+            <label><input type="checkbox" id="live" ${s.livePatch ? "checked" : ""}/> Live OpenAI patches</label>
           </div>
           <div class="field">
             <label for="persona">Commentator persona</label>
@@ -33,10 +33,6 @@ export class SettingsScreen {
               <option value="hinglish" ${s.persona === "hinglish" ? "selected" : ""}>Hinglish</option>
               <option value="manglish" ${s.persona === "manglish" ? "selected" : ""}>Manglish</option>
             </select>
-          </div>
-          <div class="field">
-            <label for="relay">Relay WebSocket URL</label>
-            <input id="relay" value="${s.relayUrl}" />
           </div>
           <div class="field">
             <label for="patch">Patch endpoint</label>
@@ -57,7 +53,6 @@ export class SettingsScreen {
         preferSynthetic: debugOk && (root.querySelector("#synth") as HTMLInputElement).checked,
         livePatch: (root.querySelector("#live") as HTMLInputElement).checked,
         persona: (root.querySelector("#persona") as HTMLSelectElement).value as Persona,
-        relayUrl: (root.querySelector("#relay") as HTMLInputElement).value.trim(),
         patchEndpoint: (root.querySelector("#patch") as HTMLInputElement).value.trim(),
       });
     });

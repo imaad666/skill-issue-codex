@@ -1,9 +1,9 @@
 import { BRAND } from "../brand";
+import codexMark from "../assets/openai-blossom.svg?raw";
 import { Commentator } from "../commentator/Commentator";
 import { Mode } from "../modes/Mode";
 import { ModeRegistry } from "../modes/registry";
 import { ExerciseId, RepRival } from "../modes/RepRival";
-import { RelayClient } from "../net/RelayClient";
 import { DebugGate } from "../pose/DebugGate";
 import { DebugOverlay } from "../pose/DebugOverlay";
 import { PoseEngine } from "../pose/PoseEngine";
@@ -13,8 +13,8 @@ import { AppState, AppStateFactory, SettingsState } from "./AppState";
 import { PlayPanels } from "./PlayPanels";
 import { PlayScore } from "./PlayScore";
 import { CalibrationScreen } from "./screens/CalibrationScreen";
-import { LobbyScreen } from "./screens/LobbyScreen";
 import { ModeSelectScreen } from "./screens/ModeSelectScreen";
+import { ProfileSetupScreen } from "./screens/ProfileSetupScreen";
 import { PlayScreen } from "./screens/PlayScreen";
 import { ResultsScreen } from "./screens/ResultsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -24,7 +24,6 @@ export class App {
   private state: AppState = AppStateFactory.initial();
   private readonly pose = new PoseEngine();
   private readonly commentator = new Commentator();
-  private readonly relay = new RelayClient();
   private patch!: PatchNotes;
   private mode: Mode | null = null;
   private raf = 0;
@@ -34,7 +33,7 @@ export class App {
   private canvasP1: HTMLCanvasElement | null = null;
   private canvasP2: HTMLCanvasElement | null = null;
   private ending = false;
-  private calDispose: (() => void) | null = null;
+  private screenDispose: (() => void) | null = null;
 
   constructor(private readonly root: HTMLElement) {
     this.patch = new PatchNotes(
@@ -60,7 +59,6 @@ export class App {
       const ids = ModeRegistry.meta().map((m) => m.id);
       if (!mode || !ids.includes(mode as (typeof ids)[number])) return false;
       this.state.modeId = mode as AppState["modeId"];
-      this.state.path = "local";
       this.state.settings.debugOverlay = true;
       this.navigate("play");
       return true;
@@ -74,7 +72,10 @@ export class App {
       <div class="cabinet">
         <header class="scoreboard">
           <div class="scoreboard__brand">${BRAND} / FIT ARCADE</div>
-          <div class="scoreboard__mark">* MOVE / LOSE / GET PATCHED *</div>
+          <div class="scoreboard__mark">
+            <span class="scoreboard__mark-icon" aria-hidden="true">${codexMark}</span>
+            <span>CODEX COMMUNITY HACKATHON · KOCHI FITNESS EDITION</span>
+          </div>
           <div class="scoreboard__meta" id="sb-meta">TITLE</div>
         </header>
         <div id="screen"></div>
@@ -93,38 +94,37 @@ export class App {
 
   private navigate(screen: AppState["screen"]): void {
     this.teardownPlay();
-    this.calDispose?.();
-    this.calDispose = null;
+    this.screenDispose?.();
+    this.screenDispose = null;
     this.state.screen = screen;
+    this.root.querySelector(".cabinet")?.classList.toggle("cabinet--title", screen === "title");
     const el = this.screenEl();
     switch (screen) {
       case "title":
         TitleScreen.render(
           el,
-          () => this.navigate("lobby"),
+          () => this.navigate("profiles"),
           () => this.navigate("settings"),
         );
         this.setMeta("TITLE");
         break;
-      case "lobby":
-        LobbyScreen.render(el, this.state, {
-          local: () => {
-            this.state.path = "local";
-            this.navigate("modes");
-          },
-          createRoom: () => void this.createRoom(),
-          joinRoom: (code) => void this.joinRoom(code),
+      case "profiles": {
+        const profiles = ProfileSetupScreen.render(el, this.state, {
+          continue: () => this.navigate("modes"),
+          skip: () => this.navigate("modes"),
           back: () => this.navigate("title"),
         });
-        this.setMeta("LOBBY");
+        this.screenDispose = profiles.dispose;
+        this.setMeta("PLAYER SETUP");
         break;
+      }
       case "modes":
-        ModeSelectScreen.render(el, this.state, {
+        ModeSelectScreen.render(el, {
           pick: (id) => {
             this.state.modeId = id;
             this.navigate("calibration");
           },
-          back: () => this.navigate("lobby"),
+          back: () => this.navigate("title"),
         });
         this.setMeta("MODE SELECT");
         break;
@@ -138,7 +138,7 @@ export class App {
           },
           this.pose,
         );
-        this.calDispose = cal.dispose;
+        this.screenDispose = cal.dispose;
         this.setMeta("CALIBRATION");
         break;
       }
@@ -148,7 +148,7 @@ export class App {
       case "results":
         ResultsScreen.render(el, this.state, {
           again: () => this.navigate("calibration"),
-          lobby: () => this.navigate("lobby"),
+          profiles: () => this.navigate("profiles"),
           title: () => this.navigate("title"),
         });
         this.setMeta("RESULTS · PATCH NOTES");
@@ -169,40 +169,6 @@ export class App {
     this.commentator.setVoice(s.voice);
     this.patch = new PatchNotes(s.patchEndpoint, s.livePatch);
     this.navigate("title");
-  }
-
-  private async createRoom(): Promise<void> {
-    try {
-      await this.relay.connect(this.state.settings.relayUrl);
-      this.relay.onMessage((msg) => {
-        if (msg.type === "welcome") {
-          this.state.roomCode = msg.code;
-          this.state.path = "online";
-          this.navigate("lobby");
-          this.setMeta(`ROOM ${msg.code}`);
-        }
-      });
-      this.relay.createRoom();
-    } catch {
-      this.setMeta("RELAY OFFLINE — local only");
-    }
-  }
-
-  private async joinRoom(code: string): Promise<void> {
-    if (code.length < 4) return;
-    try {
-      await this.relay.connect(this.state.settings.relayUrl);
-      this.relay.onMessage((msg) => {
-        if (msg.type === "welcome") {
-          this.state.roomCode = msg.code;
-          this.state.path = "online";
-          this.navigate("modes");
-        }
-      });
-      this.relay.joinRoom(code);
-    } catch {
-      this.setMeta("RELAY OFFLINE");
-    }
   }
 
   private async mountPlay(): Promise<void> {
@@ -227,7 +193,7 @@ export class App {
       width: ui.canvas.width,
       height: ui.canvas.height,
       rules: this.state.rules,
-      localSplit: this.state.path === "local",
+      localSplit: true,
     });
     this.mode.applyRules(this.state.rules);
 
@@ -277,10 +243,6 @@ export class App {
     this.mode.update(dt, snap.features, snap.events, snap.poses);
     this.commentator.observe(snap.events);
 
-    if (this.state.path === "online" && snap.events.length) {
-      for (const e of snap.events) this.relay.sendEvent(e);
-    }
-
     PlayPanels.fit(this.canvasP1);
     PlayPanels.fit(this.canvasP2);
     this.fitCanvas(this.canvas);
@@ -293,10 +255,11 @@ export class App {
       "p1",
       snap.poses,
       snap.visible.p1 || snap.source !== "camera",
-      "P1",
+      this.state.profiles.p1.name || "P1",
       PlayScore.panelValue("p1", hud),
       PlayScore.panelFill("p1", hud),
       "#ff5a00",
+      this.mode.id,
     );
     if (!solo) {
       PlayPanels.paint(
@@ -305,10 +268,11 @@ export class App {
         "p2",
         snap.poses,
         snap.visible.p2 || snap.source !== "camera",
-        "P2",
+        this.state.profiles.p2.name || "P2",
         PlayScore.panelValue("p2", hud),
         PlayScore.panelFill("p2", hud),
         "#c8ff00",
+        this.mode.id,
       );
     }
 
