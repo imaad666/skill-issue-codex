@@ -250,7 +250,6 @@ export class MirrorMatch implements Mode {
   readonly name = "Mirror";
   readonly blurb = "Hit the same pose together. Team score only moves when both land it.";
   readonly players = 2 as const;
-  readonly onlineCapable = true;
   readonly split = { type: "soft" as const, marginPct: 0.08 };
 
   private rules!: RuleCard;
