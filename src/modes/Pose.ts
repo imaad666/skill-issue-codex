@@ -141,7 +141,6 @@ export class Pose implements Mode {
   readonly name = "Pose";
   readonly blurb = "Hold poses on cue. Best measured score wins.";
   readonly players = 2 as const;
-  readonly onlineCapable = false;
   readonly split = { type: "soft" as const, marginPct: 0.08 };
 
   private rules!: RuleCard;
