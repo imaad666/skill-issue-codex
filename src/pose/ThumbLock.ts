@@ -15,9 +15,11 @@ export class ThumbLock {
   private hold: Record<PlayerId, number> = { p1: 0, p2: 0 };
   private locked: Record<PlayerId, boolean> = { p1: false, p2: false };
 
-  reset(): void {
-    this.hold = { p1: 0, p2: 0 };
-    this.locked = { p1: false, p2: false };
+  reset(player?: PlayerId): void {
+    for (const id of player ? [player] : ["p1", "p2"] as const) {
+      this.hold[id] = 0;
+      this.locked[id] = false;
+    }
   }
 
   /**
@@ -31,7 +33,7 @@ export class ThumbLock {
         this.hold[id] = Math.min(ThumbLock.HOLD_MS, this.hold[id] + dtMs);
         if (this.hold[id] >= ThumbLock.HOLD_MS) this.locked[id] = true;
       } else {
-        this.hold[id] = Math.max(0, this.hold[id] - dtMs * 1.5);
+        this.hold[id] = 0;
       }
     }
     return {

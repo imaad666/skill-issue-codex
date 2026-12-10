@@ -89,7 +89,7 @@ export class SyntheticFeed {
     return {
       timestampMs: performance.now(),
       source: "synthetic",
-      players: [mk("p1", 0.28, 0), mk("p2", 0.72, 0.7)],
+      players: [mk("p1", 0.72, 0), mk("p2", 0.28, 0.7)],
     };
   }
 }

@@ -23,6 +23,7 @@ export interface PoseEngineSnapshot {
   source: PoseSourceMode;
   thumbsUp: Record<PlayerId, boolean>;
   visible: Record<PlayerId, boolean>;
+  framing: Record<PlayerId, "detected" | "missing" | "step-back">;
 }
 
 const DEFAULT_SPLIT: SplitConfig = { type: "hard", marginPct: 0.05 };
@@ -37,7 +38,11 @@ export class PoseEngine {
   private cropP1: HTMLCanvasElement | null = null;
   private cropP2: HTMLCanvasElement | null = null;
   private raf = 0;
-  private lastTs = -1;
+  private lastVideoTime = -1;
+  private lastGestureTime = -Infinity;
+  private gesturesEnabled = false;
+  private cameraRequest = 0;
+  private modelError: string | null = null;
   private readonly features = new FeatureExtractor();
   private readonly events = new EventLayer();
   private readonly synthetic = new SyntheticFeed();
@@ -52,6 +57,7 @@ export class PoseEngine {
     source: "camera",
     thumbsUp: { p1: false, p2: false },
     visible: { p1: false, p2: false },
+    framing: { p1: "missing", p2: "missing" },
   };
   private recentEvents: PoseEvent[] = [];
   private syntheticStyle: "fighter" | "squatter" | "mirroring" = "fighter";
@@ -73,86 +79,101 @@ export class PoseEngine {
     this.split = split;
   }
 
+  setGesturesEnabled(enabled: boolean): void {
+    this.gesturesEnabled = enabled;
+    this.lastGestureTime = -Infinity;
+    this.snapshot = { ...this.snapshot, thumbsUp: { p1: false, p2: false } };
+  }
+
   setSyntheticStyle(style: "fighter" | "squatter" | "mirroring"): void {
     this.syntheticStyle = style;
   }
 
   async init(): Promise<void> {
     try {
-      const vision = await FilesetResolver.forVisionTasks("/models/wasm");
-      const poseOpts = {
-        baseOptions: {
-          modelAssetPath: "/models/pose_landmarker_lite.task",
-          delegate: "GPU" as const,
-        },
-        runningMode: "VIDEO" as const,
-        numPoses: 1,
+      const assets = `${import.meta.env.BASE_URL}models/`;
+      const vision = await FilesetResolver.forVisionTasks(`${assets}wasm`);
+      const createModels = async (delegate: "GPU" | "CPU") => {
+        const poseOpts = {
+          baseOptions: { modelAssetPath: `${assets}pose_landmarker_lite.task`, delegate },
+          runningMode: "VIDEO" as const,
+          numPoses: 1,
+        };
+        this.poseP1 = await PoseLandmarker.createFromOptions(vision, poseOpts);
+        this.poseP2 = await PoseLandmarker.createFromOptions(vision, poseOpts);
+        const gestureOpts = {
+          baseOptions: { modelAssetPath: `${assets}gesture_recognizer.task`, delegate },
+          runningMode: "VIDEO" as const,
+          numHands: 2,
+        };
+        this.gestureP1 = await GestureRecognizer.createFromOptions(vision, gestureOpts);
+        this.gestureP2 = await GestureRecognizer.createFromOptions(vision, gestureOpts);
       };
-      this.poseP1 = await PoseLandmarker.createFromOptions(vision, poseOpts);
-      this.poseP2 = await PoseLandmarker.createFromOptions(vision, poseOpts);
-
-      const gestureOpts = {
-        baseOptions: {
-          modelAssetPath: "/models/gesture_recognizer.task",
-          delegate: "GPU" as const,
-        },
-        runningMode: "VIDEO" as const,
-        numHands: 2,
-      };
-      this.gestureP1 = await GestureRecognizer.createFromOptions(vision, gestureOpts);
-      this.gestureP2 = await GestureRecognizer.createFromOptions(vision, gestureOpts);
+      try {
+        await createModels("GPU");
+      } catch {
+        this.closeModels();
+        await createModels("CPU");
+      }
 
       this.cropP1 = document.createElement("canvas");
       this.cropP2 = document.createElement("canvas");
       this.snapshot = { ...this.snapshot, ready: true, error: null };
     } catch (err) {
+      this.closeModels();
       const message = err instanceof Error ? err.message : String(err);
+      this.modelError = `Body tracking could not load. Reload the arcade to try again. (${message})`;
       this.snapshot = {
         ...this.snapshot,
-        ready: true,
-        error: `Pose model unavailable (${message}).`,
+        ready: false,
+        error: this.modelError,
       };
-      if (DebugGate.enabled()) {
-        this.source = "synthetic";
-        this.synthetic.setEnabled(true);
-        this.snapshot = { ...this.snapshot, source: "synthetic", error: `${message} Using synthetic (?debug=1).` };
-      }
     }
   }
 
   async startCamera(video: HTMLVideoElement): Promise<void> {
+    this.stopCamera();
+    if (this.modelError) return;
+    const request = this.cameraRequest;
     this.video = video;
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("getUserMedia not available");
+        throw new Error("Camera access requires HTTPS or localhost in a supported browser.");
       }
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
-      video.srcObject = this.stream;
-      await video.play();
-      this.source = "camera";
-      this.synthetic.setEnabled(false);
-      this.snapshot = { ...this.snapshot, source: "camera", error: null };
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.stopCameraTracks();
-      if (DebugGate.enabled()) {
-        this.source = "synthetic";
-        this.synthetic.setEnabled(true);
-        this.snapshot = {
-          ...this.snapshot,
-          source: "synthetic",
-          error: `Camera denied (${message}). Synthetic poses active (?debug=1).`,
-        };
+      if (request !== this.cameraRequest) {
+        stream.getTracks().forEach((track) => track.stop());
         return;
       }
+      this.stream = stream;
+      video.srcObject = stream;
+      await video.play();
+      if (request !== this.cameraRequest) return;
+      this.source = "camera";
+      this.synthetic.setEnabled(false);
+      this.snapshot = { ...this.snapshot, source: "camera", error: this.modelError };
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+        if (request !== this.cameraRequest) return;
+        this.stopCamera();
+        this.snapshot = { ...this.snapshot, error: "The camera disconnected. Reconnect it and try again." };
+      });
+    } catch (err) {
+      if (request !== this.cameraRequest) return;
+      this.stopCamera();
+      const name = err instanceof Error ? err.name : "";
+      const message = name === "NotAllowedError"
+        ? "Camera permission was denied. Allow camera access in your browser, then try again."
+        : name === "NotFoundError" ? "No webcam found. Connect a webcam and try again."
+        : name === "NotReadableError" ? "Camera unavailable. Close other apps using it, then try again."
+        : err instanceof Error ? err.message : "Camera unavailable. Check your webcam and try again.";
       this.source = "camera";
       this.snapshot = {
         ...this.snapshot,
         source: "camera",
-        error: `Camera permission denied or unavailable: ${message}. Allow the webcam to play.`,
+        error: message,
       };
     }
   }
@@ -166,7 +187,7 @@ export class PoseEngine {
       };
       return;
     }
-    this.stopCameraTracks();
+    this.stopCamera();
     this.source = "synthetic";
     this.synthetic.setEnabled(true);
     this.snapshot = { ...this.snapshot, source: "synthetic", error: null };
@@ -189,7 +210,11 @@ export class PoseEngine {
 
   dispose(): void {
     this.stop();
-    this.stopCameraTracks();
+    this.stopCamera();
+    this.closeModels();
+  }
+
+  private closeModels(): void {
     this.poseP1?.close();
     this.poseP2?.close();
     this.gestureP1?.close();
@@ -198,10 +223,21 @@ export class PoseEngine {
     this.gestureP1 = this.gestureP2 = null;
   }
 
-  private stopCameraTracks(): void {
+  stopCamera(error = this.modelError): void {
+    this.cameraRequest++;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     if (this.video) this.video.srcObject = null;
+    this.video = null;
+    this.lastVideoTime = -1;
+    this.source = "camera";
+    this.synthetic.setEnabled(false);
+    this.resetSession();
+    this.snapshot = {
+      ...this.snapshot, source: "camera", poses: null, events: [], features: [],
+      error, visible: { p1: false, p2: false },
+      framing: { p1: "missing", p2: "missing" }, thumbsUp: { p1: false, p2: false },
+    };
   }
 
   private tick(): void {
@@ -209,6 +245,7 @@ export class PoseEngine {
     let poses: FramePoses;
     let thumbsUp: Record<PlayerId, boolean> = { p1: false, p2: false };
     let visible: Record<PlayerId, boolean> = { p1: false, p2: false };
+    let framing: PoseEngineSnapshot["framing"] = { p1: "missing", p2: "missing" };
 
     const canCamera =
       this.source === "camera" &&
@@ -218,15 +255,20 @@ export class PoseEngine {
       this.video.readyState >= 2;
 
     if (canCamera) {
-      if (now === this.lastTs) return;
-      this.lastTs = now;
-      const framed = this.detectSplit(now);
-      poses = framed.poses;
-      thumbsUp = framed.thumbsUp;
-      visible = framed.visible;
+      if (this.video!.currentTime === this.lastVideoTime) return;
+      this.lastVideoTime = this.video!.currentTime;
+      try {
+        const framed = this.detectSplit(now);
+        ({ poses, thumbsUp, visible, framing } = framed);
+      } catch {
+        this.stopCamera();
+        this.snapshot = { ...this.snapshot, error: "Tracking stopped. Reopen the camera to try again." };
+        return;
+      }
     } else if (this.source === "synthetic" && DebugGate.enabled()) {
       poses = this.synthetic.frame(this.syntheticStyle);
       visible = { p1: true, p2: true };
+      framing = { p1: "detected", p2: "detected" };
       thumbsUp = { p1: false, p2: false };
     } else {
       poses = { timestampMs: now, players: [], source: "camera" };
@@ -234,8 +276,16 @@ export class PoseEngine {
 
     const featureList: PlayerFeatures[] = [];
     const eventList: PoseEvent[] = [];
+    const aspect = this.video?.videoHeight ? this.video.videoWidth / this.video.videoHeight : 16 / 9;
+    for (const id of ["p1", "p2"] as const) {
+      if (!visible[id]) {
+        this.features.forget(id);
+        this.events.forget(id);
+      }
+    }
     for (const player of poses.players) {
-      const f = this.features.extract(player.player, player.landmarks, poses.timestampMs);
+      if (!visible[player.player]) continue;
+      const f = this.features.extract(player.player, player.landmarks, poses.timestampMs, aspect);
       featureList.push(f);
       eventList.push(...this.events.ingest(f, poses.timestampMs));
     }
@@ -245,11 +295,12 @@ export class PoseEngine {
       poses,
       features: featureList,
       events: eventList,
-      ready: true,
+      ready: this.snapshot.ready,
       error: this.snapshot.error,
       source: this.source,
       thumbsUp,
       visible,
+      framing,
     };
   }
 
@@ -257,24 +308,29 @@ export class PoseEngine {
     poses: FramePoses;
     thumbsUp: Record<PlayerId, boolean>;
     visible: Record<PlayerId, boolean>;
+    framing: PoseEngineSnapshot["framing"];
   } {
     const video = this.video!;
     const vw = video.videoWidth || 640;
     const vh = video.videoHeight || 480;
     const thumbsUp: Record<PlayerId, boolean> = { p1: false, p2: false };
     const visible: Record<PlayerId, boolean> = { p1: false, p2: false };
+    const framing: PoseEngineSnapshot["framing"] = { p1: "missing", p2: "missing" };
     const players: FramePoses["players"] = [];
+    const readGestures = this.gesturesEnabled && timestampMs - this.lastGestureTime >= 80;
+    if (readGestures) this.lastGestureTime = timestampMs;
 
     for (const player of ["p1", "p2"] as PlayerId[]) {
-      const win = SplitLayout.windowFor(player, this.split);
+      const win = SplitLayout.cameraWindow(player, this.split);
       const canvas = player === "p1" ? this.cropP1! : this.cropP2!;
       const landmarker = player === "p1" ? this.poseP1! : this.poseP2!;
       const gesturer = player === "p1" ? this.gestureP1 : this.gestureP2;
 
-      const sx = Math.floor(win.x0 * vw);
-      const sw = Math.max(1, Math.floor((win.x1 - win.x0) * vw));
-      canvas.width = sw;
-      canvas.height = vh;
+      const sx = Math.round(win.x0 * vw);
+      const sw = Math.max(1, Math.round(win.x1 * vw) - sx);
+      const crop = { x0: sx / vw, x1: (sx + sw) / vw };
+      if (canvas.width !== sw) canvas.width = sw;
+      if (canvas.height !== vh) canvas.height = vh;
       const ctx = canvas.getContext("2d");
       if (!ctx) continue;
       ctx.drawImage(video, sx, 0, sw, vh, 0, 0, sw, vh);
@@ -282,31 +338,42 @@ export class PoseEngine {
       const result = landmarker.detectForVideo(canvas, timestampMs);
       const lm = PoseEngine.firstPose(result);
       if (lm) {
-        visible[player] = true;
         const remapped = lm.map(
           (p): Landmark => ({
-            x: SplitLayout.remapX(p.x, win),
+            x: SplitLayout.remapX(p.x, crop),
             y: p.y,
-            z: p.z,
+            z: p.z * sw / vw,
             visibility: p.visibility,
           }),
         );
         const lh = remapped[PoseIndex.LEFT_HIP] ?? { x: 0.5, y: 0.5, z: 0 };
         const rh = remapped[PoseIndex.RIGHT_HIP] ?? { x: 0.5, y: 0.5, z: 0 };
+        const hipX = (lh.x + rh.x) / 2;
+        const half = SplitLayout.displayWindow(player);
+        const torso = [PoseIndex.LEFT_SHOULDER, PoseIndex.RIGHT_SHOULDER, PoseIndex.LEFT_HIP, PoseIndex.RIGHT_HIP];
+        const inFrame = (index: number) => {
+          const p = remapped[index];
+          return !!p && (p.visibility ?? 0) >= 0.55 && p.x >= crop.x0 && p.x <= crop.x1 && p.y >= 0 && p.y <= 1;
+        };
+        const required = this.gesturesEnabled ? [...torso, PoseIndex.LEFT_ANKLE, PoseIndex.RIGHT_ANKLE] : torso;
+        visible[player] = hipX > half.x0 && hipX < half.x1 && required.every(inFrame);
+        framing[player] = visible[player] ? "detected" : "step-back";
         players.push({
           player,
           landmarks: remapped,
-          hipX: (lh.x + rh.x) / 2,
+          hipX,
         });
       }
 
-      if (gesturer) {
+      if (gesturer && visible[player] && readGestures) {
         try {
           const g = gesturer.recognizeForVideo(canvas, timestampMs);
-          thumbsUp[player] = PoseEngine.hasThumbUp(g);
+          thumbsUp[player] = PoseEngine.hasThumbUp(g, crop, SplitLayout.displayWindow(player));
         } catch {
           // Gesture model can throw on empty frames; ignore.
         }
+      } else if (visible[player] && this.gesturesEnabled && !readGestures) {
+        thumbsUp[player] = this.snapshot.thumbsUp[player];
       }
     }
 
@@ -314,6 +381,7 @@ export class PoseEngine {
       poses: { timestampMs, players, source: "camera" },
       thumbsUp,
       visible,
+      framing,
     };
   }
 
@@ -327,19 +395,24 @@ export class PoseEngine {
     return raw ?? null;
   }
 
-  private static hasThumbUp(result: GestureRecognizerResult): boolean {
-    const gestures = result.gestures ?? [];
-    for (const hand of gestures) {
-      for (const g of hand) {
-        if (g.categoryName === "Thumb_Up" && (g.score ?? 0) > 0.5) return true;
-      }
-    }
-    return false;
+  private static hasThumbUp(
+    result: GestureRecognizerResult,
+    crop: ReturnType<typeof SplitLayout.displayWindow>,
+    half: ReturnType<typeof SplitLayout.displayWindow>,
+  ): boolean {
+    return result.gestures.some((hand, i) => {
+      const palm = result.landmarks[i]?.[9];
+      if (!palm) return false;
+      const x = SplitLayout.remapX(palm.x, crop);
+      return x >= half.x0 && x < half.x1 &&
+        hand.some((g) => g.categoryName === "Thumb_Up" && g.score > 0.5);
+    });
   }
 
   resetSession(): void {
     this.features.reset();
     this.events.reset();
     this.recentEvents = [];
+    this.snapshot = { ...this.snapshot, events: [], features: [] };
   }
 }

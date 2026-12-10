@@ -13,6 +13,30 @@ export interface CropWindow {
 }
 
 export class SplitLayout {
+  /** Screen left/right are reversed in the mirrored camera. */
+  static cameraWindow(player: PlayerId, split: SplitConfig): CropWindow {
+    return SplitLayout.windowFor(player === "p1" ? "p2" : "p1", split);
+  }
+
+  static displayWindow(player: PlayerId): CropWindow {
+    return SplitLayout.cameraWindow(player, { type: "hard", marginPct: 0 });
+  }
+
+  static project(player: PlayerId, vw: number, vh: number, w: number, h: number) {
+    const half = SplitLayout.displayWindow(player);
+    const source = { x: half.x0 * vw, width: (half.x1 - half.x0) * vw };
+    const scale = vw && vh ? Math.min(w / source.width, h / vh) : 0;
+    const width = scale ? source.width * scale : w;
+    const height = scale ? vh * scale : h;
+    const x = (w - width) / 2;
+    const y = (h - height) / 2;
+    return {
+      source, x, y, width, height,
+      mapX: (px: number) => x + (half.x1 - px) / (half.x1 - half.x0) * width,
+      mapY: (py: number) => y + py * height,
+    };
+  }
+
   static windowFor(player: PlayerId, split: SplitConfig): CropWindow {
     const m = Math.max(0, Math.min(0.25, split.marginPct));
     if (split.type === "hard") {
