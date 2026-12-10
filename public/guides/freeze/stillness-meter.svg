@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 80" width="230" height="80">
+  <defs>
+    <linearGradient id="motion" x1="0" x2="1">
+      <stop stop-color="#d1fa62"/>
+      <stop offset=".5" stop-color="#ff9866"/>
+      <stop offset="1" stop-color="#f46d83"/>
+    </linearGradient>
+    <clipPath id="fill"><rect x="12" y="54" width="206" height="10" rx="5"/></clipPath>
+  </defs>
+  <rect x="1" y="1" width="228" height="78" rx="12" fill="#272a36" stroke="#55586e"/>
+  <rect x="120" y="10" width="98" height="20" rx="10" fill="#d1fa62"/>
+  <text x="169" y="24" text-anchor="middle" fill="#161925" font-family="system-ui,sans-serif" font-size="11" font-weight="700">TRACKING LOCK</text>
+  <text x="12" y="44" fill="#f4f4f0" font-family="system-ui,sans-serif" font-size="12">Movement</text>
+  <text x="218" y="44" text-anchor="end" fill="#f4f4f0" font-family="monospace" font-size="12">0.2×</text>
+  <rect x="12" y="54" width="206" height="10" rx="5" fill="#161925"/>
+  <rect x="12" y="54" width="41" height="10" fill="url(#motion)" clip-path="url(#fill)"/>
+  <path d="M94 51v16" stroke="#f4f4f0" stroke-width="2"/>
+</svg>
