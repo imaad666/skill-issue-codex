@@ -9,6 +9,7 @@ interface Fighter {
   hp: number;
   blockingUntil: number;
   dodgeUntil: number;
+  lastPunchAt: number;
   hitsLanded: number;
   punchesThrown: number;
 }
@@ -43,7 +44,9 @@ export class FistFight implements Mode {
   private finished = false;
   private result: ModeResult | null = null;
   private flash = "";
+  private flashTone: "hit" | "guard" | "info" = "info";
   private flashUntil = 0;
+  private lastFrame = -Infinity;
   private roundTimeMs = 45000;
   private elapsed = 0;
   private notable: string[] = [];
@@ -58,6 +61,9 @@ export class FistFight implements Mode {
     this.wins = { p1: 0, p2: 0 };
     this.finished = false;
     this.result = null;
+    this.flash = "";
+    this.flashUntil = 0;
+    this.lastFrame = -Infinity;
     this.elapsed = 0;
     this.notable = [];
     this.sweat = 0;
@@ -74,6 +80,7 @@ export class FistFight implements Mode {
       hp: CombatRules.MAX_HP,
       blockingUntil: 0,
       dodgeUntil: 0,
+      lastPunchAt: -Infinity,
       hitsLanded: 0,
       punchesThrown: 0,
     };
@@ -81,7 +88,7 @@ export class FistFight implements Mode {
 
   private static announceLegal(rules: RuleCard): string {
     if (rules.allowedMoves.includes("all")) return "ALL MOVES LEGAL";
-    return `LEGAL: ${rules.allowedMoves.join(" · ").toUpperCase()}`;
+    return `${rules.target.toUpperCase()} LEGAL: ${rules.allowedMoves.join(" · ").toUpperCase()}`;
   }
 
   private fighter(id: PlayerId): Fighter {
@@ -92,45 +99,53 @@ export class FistFight implements Mode {
     return id === "p1" ? "p2" : "p1";
   }
 
-  private moveAllowed(type: string, side?: string): boolean {
+  private moveAllowed(player: PlayerId, type: "punch" | "block" | "dodge", side?: PoseEvent["side"]): boolean {
+    if (this.rules.target !== player) return true;
     const allowed = this.rules.allowedMoves;
-    if (allowed.includes("all")) return true;
-    if (type === "punch") {
-      if (side === "left") return allowed.includes("jab") || allowed.includes("cross");
-      return allowed.includes("cross") || allowed.includes("jab");
+    if (type === "block") {
+      return (allowed.includes("all") || allowed.includes("block")) &&
+        (this.rules.blockArm === "either" || this.rules.blockArm === side);
     }
-    if (type === "block") return allowed.includes("block");
-    if (type === "dodge") return allowed.includes("dodge");
-    return true;
+    if (allowed.includes("all")) return true;
+    if (type === "punch") return allowed.includes(side === "left" ? "jab" : "cross");
+    return allowed.includes("dodge");
   }
 
-  update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[], _poses: FramePoses | null): void {
+  update(dtMs: number, features: PlayerFeatures[], events: PoseEvent[], poses: FramePoses | null): void {
     if (this.finished) return;
     this.elapsed += dtMs;
-    this.sweat += features.reduce((s, f) => s + f.energy, 0);
 
     const now = performance.now();
-    for (const e of events) {
-      const self = this.fighter(e.player);
-      if (e.type === "block" && this.moveAllowed("block")) {
-        const armOk =
-          this.rules.blockArm === "either" ||
-          this.rules.target !== e.player ||
-          !e.side ||
-          e.side === this.rules.blockArm;
-        if (armOk) self.blockingUntil = now + 420;
+    const ts = poses?.timestampMs ?? events[0]?.timestampMs;
+    if (ts !== undefined && ts > this.lastFrame) {
+      this.lastFrame = ts;
+      this.sweat += features.reduce((s, f) => s + f.energy, 0);
+
+      // Use both players' current defenses before resolving either player's punch.
+      for (const player of ["p1", "p2"] as const) {
+        const f = features.find((feature) => feature.player === player);
+        const guardArm = this.rules.target === player ? this.rules.blockArm : "either";
+        const high = (side: "left" | "right") => this.moveAllowed(player, "block", side) && (f
+          ? f.arms[side]?.guarding
+          : events.some((e) => e.player === player && e.type === "block" && e.side === side));
+        const guarding = guardArm === "either" ? high("left") && high("right") : high(guardArm);
+        this.fighter(player).blockingUntil = guarding ? now + 190 : 0;
       }
-      if (e.type === "dodge" && this.moveAllowed("dodge")) {
-        self.dodgeUntil = now + 380;
+      for (const e of events) {
+        if (e.type === "dodge" && this.moveAllowed(e.player, "dodge")) {
+          this.fighter(e.player).dodgeUntil = now + 380;
+        }
       }
-      if (e.type === "punch" && this.moveAllowed("punch", e.side)) {
-        self.punchesThrown += 1;
-        if (this.rules.target === e.player && this.rules.allowedMoves.includes("jab") && !this.rules.allowedMoves.includes("cross") && !this.rules.allowedMoves.includes("all") && e.side === "right") {
-          // jabs-only patch: treat right as illegal miss
-          this.flash = `${e.player.toUpperCase()} ILLEGAL CROSS`;
-          this.flashUntil = now + 500;
+      for (const e of events) {
+        if (e.type !== "punch") continue;
+        const self = this.fighter(e.player);
+        if (!this.moveAllowed(e.player, "punch", e.side)) {
+          this.showFlash(`${e.player.toUpperCase()} ILLEGAL ${e.side === "left" ? "JAB" : "CROSS"}`, "info", now);
           continue;
         }
+        if (e.timestampMs - self.lastPunchAt < CombatRules.PUNCH_COOLDOWN_MS) continue;
+        self.lastPunchAt = e.timestampMs;
+        self.punchesThrown += 1;
         this.resolvePunch(e.player, e.strength, now);
       }
     }
@@ -144,8 +159,7 @@ export class FistFight implements Mode {
     const defenderId = this.other(attacker);
     const def = this.fighter(defenderId);
     if (def.dodgeUntil > now) {
-      this.flash = `${defenderId.toUpperCase()} DODGED`;
-      this.flashUntil = now + 400;
+      this.showFlash(`${defenderId.toUpperCase()} DODGED`, "info", now);
       return;
     }
     const base =
@@ -155,11 +169,15 @@ export class FistFight implements Mode {
     if (this.rules.target === attacker) dmg *= this.rules.damageMultiplier;
     def.hp = Math.max(0, def.hp - dmg);
     this.fighter(attacker).hitsLanded += 1;
-    this.flash = guarded
-      ? `GUARDED -${dmg.toFixed(0)}`
-      : `HIT ${defenderId.toUpperCase()} -${dmg.toFixed(0)}`;
-    this.flashUntil = now + 450;
+    this.showFlash(`${defenderId.toUpperCase()} ${guarded ? "BLOCKED" : "HIT"} −${dmg.toFixed(0)}`,
+      guarded ? "guard" : "hit", now);
     this.notable.push(`${attacker} cracked ${defenderId}`);
+  }
+
+  private showFlash(text: string, tone: FistFight["flashTone"], now: number, duration = 500): void {
+    this.flash = text;
+    this.flashTone = tone;
+    this.flashUntil = now + duration;
   }
 
   private endRound(): void {
@@ -184,39 +202,55 @@ export class FistFight implements Mode {
     this.p1 = FistFight.fresh();
     this.p2 = FistFight.fresh();
     this.elapsed = 0;
-    this.flash = `ROUND ${this.round}`;
-    this.flashUntil = performance.now() + 900;
+    this.showFlash(`ROUND ${this.round}`, "info", performance.now(), 900);
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
-    const w = ctx.canvas.width;
-    const h = ctx.canvas.height;
+    const transform = ctx.getTransform();
+    const w = ctx.canvas.width / (Math.hypot(transform.a, transform.b) || 1);
+    const h = ctx.canvas.height / (Math.hypot(transform.c, transform.d) || 1);
+    const now = performance.now();
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    ctx.fillStyle = "rgba(0,0,0,0.35)";
-    ctx.fillRect(0, 0, w, 64);
+    ctx.fillStyle = "rgba(15,15,14,0.86)";
+    ctx.fillRect(0, 0, w, 78);
     ctx.font = CanvasFonts.title(18);
     ctx.fillStyle = "#f4f4f0";
-    ctx.fillText(`ROUND ${this.round}/3  ${this.legalAnnounce}`, 16, 28);
-    ctx.fillText(`P1 ${this.wins.p1}  —  ${this.wins.p2} P2`, 16, 52);
-
-    FistFight.drawHp(ctx, 16, h - 40, w * 0.4, this.p1.hp, "#ff5a00");
-    FistFight.drawHp(ctx, w * 0.58, h - 40, w * 0.4, this.p2.hp, "#c8ff00");
-    // HP bars use CombatRules.MAX_HP
-
-    if (performance.now() < this.flashUntil) {
-      ctx.font = CanvasFonts.title(42);
-      ctx.fillStyle = "#ff1e3c";
-      ctx.textAlign = "center";
-      ctx.fillText(this.flash, w / 2, h * 0.2);
-      ctx.textAlign = "left";
-    }
-
+    ctx.fillText(`ROUND ${this.round}/3`, 16, 27);
     const remain = Math.max(0, (this.roundTimeMs - this.elapsed) / 1000);
+    ctx.textAlign = "center";
     ctx.font = CanvasFonts.hud(16);
     ctx.fillStyle = "#ffb020";
-    ctx.fillText(`${remain.toFixed(1)}s`, w / 2 - 20, 28);
+    ctx.fillText(`${remain.toFixed(1)}s`, w / 2, 26);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#f4f4f0";
+    ctx.fillText(`${this.wins.p1} — ${this.wins.p2}`, w - 16, 26);
+    ctx.textAlign = "left";
+    const barWidth = (w - 48) / 2;
+    FistFight.drawHp(ctx, 16, 46, barWidth, this.p1, "P1", "#ff5a00", now);
+    FistFight.drawHp(ctx, w / 2 + 8, 46, barWidth, this.p2, "P2", "#c8ff00", now);
+
+    if (now < this.flashUntil) {
+      const y = Math.max(118, h * 0.30);
+      const width = Math.min(w - 32, 380);
+      ctx.fillStyle = "rgba(15,15,14,0.91)";
+      ctx.fillRect((w - width) / 2, y - 32, width, 48);
+      ctx.fillStyle = this.flashTone === "hit" ? "#ff6e80" : this.flashTone === "guard" ? "#c8ff00" : "#f4f4f0";
+      ctx.font = CanvasFonts.title(24);
+      ctx.textAlign = "center";
+      ctx.fillText(this.flash, w / 2, y, width - 22);
+    }
+
+    ctx.fillStyle = "rgba(15,15,14,0.86)";
+    ctx.fillRect(0, h - 51, w, 51);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f4f4f0";
+    ctx.font = CanvasFonts.hud(13);
+    ctx.fillText("PUNCH: extend + pull back   /   BLOCK: hands up, elbows bent   /   DODGE: lean", w / 2, h - 30, w - 28);
+    ctx.fillStyle = "#ffb020";
+    ctx.font = CanvasFonts.label(11);
+    const arm = this.rules.blockArm === "either" ? "" : ` / ${this.rules.target.toUpperCase()} ${this.rules.blockArm.toUpperCase()} GUARD ONLY`;
+    ctx.fillText(this.legalAnnounce + arm, w / 2, h - 13, w - 28);
     ctx.restore();
   }
 
@@ -225,14 +259,19 @@ export class FistFight implements Mode {
     x: number,
     y: number,
     width: number,
-    hp: number,
+    fighter: Fighter,
+    player: string,
     color: string,
+    now: number,
   ): void {
-    ctx.strokeStyle = "#f4f4f0";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, width, 16);
+    const guarding = fighter.blockingUntil > now;
+    ctx.font = CanvasFonts.label(11);
+    ctx.fillStyle = "#f4f4f0";
+    ctx.fillText(`${player} · ${Math.round(fighter.hp)} HP${guarding ? " · GUARD" : ""}`, x, y, width);
+    ctx.fillStyle = "#403e39";
+    ctx.fillRect(x, y + 6, width, 12);
     ctx.fillStyle = color;
-    ctx.fillRect(x, y, width * (hp / CombatRules.MAX_HP), 16);
+    ctx.fillRect(x, y + 6, width * (fighter.hp / CombatRules.MAX_HP), 12);
   }
 
   isFinished(): boolean {
@@ -258,6 +297,7 @@ export class FistFight implements Mode {
       p1wins: this.wins.p1,
       p2wins: this.wins.p2,
       legal: this.legalAnnounce,
+      call: performance.now() < this.flashUntil ? this.flash : "",
     };
   }
 
